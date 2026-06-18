@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>山手線 ボクセル肉弾戦 3D</title>
+<style>
+  :root{
+    --night:#0a0e14; --panel:#111824; --yamanote:#9fd13a; --ink:#e9eff3;
+    --mute:#7e8b99; --line-soft:#212a36;
+    --hp-good:#62d27a; --hp-mid:#f2c94c; --hp-low:#ef6a5a;
+    --jp:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","YuGothic","Meiryo",system-ui,sans-serif;
+    --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(1200px 700px at 50% -10%, #131b27 0%, transparent 60%), var(--night);
+    color:var(--ink); font-family:var(--jp); -webkit-font-smoothing:antialiased; line-height:1.5;
+    padding:18px 16px 36px;
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+  header{margin-bottom:14px}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:.22em;
+    color:var(--mute);text-transform:uppercase;font-weight:700;margin-bottom:6px}
+  .eyebrow::before{content:"";width:26px;height:4px;border-radius:2px;background:var(--yamanote);box-shadow:0 0 12px var(--yamanote)}
+  h1{font-size:clamp(25px,5vw,40px);font-weight:800;letter-spacing:.04em;line-height:1.05}
+  h1 .green{color:var(--yamanote)}
+  .lede{color:var(--mute);font-size:14px;margin-top:8px;max-width:64ch}
+
+  .controls{background:var(--panel);border:1px solid var(--line-soft);border-radius:14px;
+    padding:12px;margin:16px 0 14px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+  .btn{appearance:none;border:1px solid var(--line-soft);cursor:pointer;background:#1a2330;color:var(--ink);
+    font-family:var(--jp);font-weight:700;font-size:14px;padding:9px 16px;border-radius:10px;
+    display:inline-flex;align-items:center;gap:7px;transition:.15s}
+  .btn:hover{border-color:#33414f;background:#202b3a}
+  .btn:focus-visible{outline:2px solid var(--yamanote);outline-offset:2px}
+  .btn.primary{background:var(--yamanote);color:#0a1402;border-color:var(--yamanote)}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .slider{display:flex;flex-direction:column;gap:3px;min-width:140px}
+  .slider .row{display:flex;justify-content:space-between;align-items:baseline}
+  .slider label{font-size:11px;letter-spacing:.14em;color:var(--mute);font-weight:700;text-transform:uppercase}
+  .slider .val{font-family:var(--mono);font-size:13px;color:var(--yamanote);font-weight:700}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:5px;background:#283341;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--yamanote);cursor:pointer;box-shadow:0 0 0 3px rgba(159,209,58,.18)}
+  input[type=range]::-moz-range-thumb{width:16px;height:16px;border:none;border-radius:50%;background:var(--yamanote);cursor:pointer}
+  .toggle{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--mute);cursor:pointer;user-select:none}
+  .toggle input{accent-color:var(--yamanote);width:16px;height:16px;cursor:pointer}
+  select.sel{appearance:none;-webkit-appearance:none;background:#1a2330;color:var(--ink);border:1px solid var(--line-soft);
+    border-radius:9px;padding:7px 26px 7px 10px;font-weight:700;font-size:13px;cursor:pointer;
+    background-image:linear-gradient(45deg,transparent 50%,#8aa0b4 50%),linear-gradient(135deg,#8aa0b4 50%,transparent 50%);
+    background-position:calc(100% - 14px) 52%,calc(100% - 9px) 52%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+  select.sel:hover{border-color:#33414f;background-color:#202b3a}
+
+  .layout{display:flex;gap:18px;align-items:flex-start}
+  .stage{flex:1 1 auto;min-width:0}
+  .side{flex:0 0 320px;width:320px;display:flex;flex-direction:column;gap:14px}
+
+  .arena-wrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line-soft);
+    background:#9fd3ee;height:clamp(380px,64vh,760px);
+    box-shadow:0 24px 60px -28px rgba(0,0,0,.9), inset 0 0 0 1px rgba(159,209,58,.05)}
+  .arena-wrap canvas{display:block;width:100%;height:100%;touch-action:none}
+  .hint{position:absolute;left:12px;bottom:10px;z-index:2;font-size:11.5px;color:rgba(255,255,255,.82);
+    background:rgba(8,12,18,.42);padding:5px 9px;border-radius:8px;pointer-events:none;font-weight:600;
+    text-shadow:0 1px 2px rgba(0,0,0,.5)}
+  .loading{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;
+    text-align:center;padding:24px;color:#0a1402;font-weight:800;font-size:15px;background:#9fd3ee}
+  .loading.error{background:#1a1010;color:#ffb4a8;font-family:var(--mono);font-size:13px;line-height:1.6}
+
+  .flash{position:absolute;inset:0;background:#eef2ff;opacity:0;pointer-events:none;z-index:2;mix-blend-mode:screen}
+  .overlay{position:absolute;inset:0;z-index:3;display:none;pointer-events:none}
+  .overlay.show{display:block;animation:fade .5s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .champTitle{position:absolute;top:5%;left:50%;transform:translateX(-50%);text-align:center;max-width:94%;
+    font-weight:900;letter-spacing:.02em;color:#fff;line-height:1.05;word-break:break-word;
+    text-shadow:0 2px 18px rgba(0,0,0,.65),0 0 26px rgba(159,209,58,.55);animation:champPop .6s cubic-bezier(.2,1.4,.4,1)}
+  .champTitle .crown{font-size:clamp(24px,5vw,44px);display:block;margin-bottom:2px}
+  .champTitle .lbl{font-size:clamp(16px,3.2vw,30px);color:var(--yamanote)}
+  .champTitle .champName{font-size:clamp(28px,6.6vw,56px)}
+  @keyframes champPop{0%{opacity:0;transform:translateX(-50%) translateY(-12px) scale(.82)}100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}
+  .winInfo{position:absolute;right:12px;bottom:12px;pointer-events:auto;text-align:right;
+    background:rgba(10,15,22,.72);border:1px solid rgba(159,209,58,.32);border-radius:12px;padding:10px 12px;backdrop-filter:blur(3px)}
+  .winInfo .wiName{font-size:12px;color:var(--mute);margin-bottom:3px}
+  .winInfo .wiStat{font-size:13px;color:var(--ink);margin-bottom:8px}
+  .winInfo .wiStat b{font-family:var(--mono);color:#fff}
+  .winInfo .wiActs{display:flex;gap:8px;justify-content:flex-end}
+  .winInfo .wiActs .btn{padding:7px 12px;font-size:12px}
+
+  .panel{background:var(--panel);border:1px solid var(--line-soft);border-radius:14px;overflow:hidden}
+  .panel h2{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--mute);font-weight:700;
+    padding:12px 14px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line-soft)}
+  .panel h2 .count{font-family:var(--mono);color:var(--yamanote);font-size:13px}
+  .panel .body{padding:8px 10px;max-height:260px;overflow-y:auto}
+  .panel .body::-webkit-scrollbar{width:8px}
+  .panel .body::-webkit-scrollbar-thumb{background:#26313f;border-radius:8px}
+  .frow{display:flex;align-items:center;gap:8px;padding:5px 4px}
+  .swatch{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+  .fname{font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:46px}
+  .fmeta{font-family:var(--mono);font-size:11px;color:var(--mute);margin-left:auto;white-space:nowrap}
+  .hpbar{flex:1 1 64px;height:7px;border-radius:5px;background:#222c39;overflow:hidden;min-width:46px}
+  .hpfill{height:100%;border-radius:5px;transition:width .12s linear}
+  .fallen .frow{opacity:.78}
+  .rankbadge{font-family:var(--mono);font-size:11px;color:var(--mute);background:#1b2430;border:1px solid var(--line-soft);
+    border-radius:6px;padding:1px 6px;flex:0 0 auto;min-width:34px;text-align:center}
+  .log .body{display:flex;flex-direction:column;gap:3px}
+  .logline{font-size:12.5px;display:flex;align-items:center;gap:7px;padding:2px}
+  .logline .k{font-weight:800}.logline .v{color:var(--mute)}.logline.faint{opacity:.5}
+  .empty{color:var(--mute);font-size:12.5px;text-align:center;padding:14px 0}
+
+  .modal{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;padding:18px}
+  .modal.show{display:flex}
+  .backdrop{position:absolute;inset:0;background:rgba(4,7,11,.72);backdrop-filter:blur(3px)}
+  .sheet{position:relative;background:var(--panel);border:1px solid var(--line-soft);border-radius:16px;
+    width:min(560px,100%);max-height:86vh;display:flex;flex-direction:column;box-shadow:0 30px 80px -20px rgba(0,0,0,.9)}
+  .sheet header{padding:16px 18px;border-bottom:1px solid var(--line-soft);margin:0}
+  .sheet header h3{font-size:17px;font-weight:800}
+  .sheet header p{font-size:12.5px;color:var(--mute);margin-top:4px}
+  .sheet .tools{display:flex;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+  .grid{padding:10px 14px;overflow-y:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px 18px}
+  .grid::-webkit-scrollbar{width:9px}.grid::-webkit-scrollbar-thumb{background:#26313f;border-radius:8px}
+  .grow{display:flex;align-items:center;gap:8px}
+  .grow .swatch{width:12px;height:12px}
+  .grow .nm{font-size:13px;font-weight:700;flex:0 0 86px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .grow input[type=range]{flex:1 1 auto;height:4px}
+  .grow .num{font-family:var(--mono);font-size:12px;width:34px;text-align:right;color:var(--yamanote);font-weight:700}
+
+  @media (max-width:920px){
+    .layout{flex-direction:column}
+    .side{flex-basis:auto;width:100%;flex-direction:row;flex-wrap:wrap}
+    .side .panel{flex:1 1 270px}
+  }
+  @media (max-width:560px){.grid{grid-template-columns:1fr}.side{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Yamanote Line · Voxel Brawl · 3D</span>
+    <h1>山手線 <span class="green">ボクセル肉弾戦</span> 3D</h1>
+    <p class="lede">30の駅がマインクラフト風のブロックキャラに扮し、剣・盾・槍・オノを手に3Dアリーナで殴り合うバトルロイヤル。戦うほど気力ゲージ（水色）がたまり、満タンになると振りかぶりからの<strong style="color:#ffcf3a">必殺の大ぶり</strong>（範囲攻撃＋大ノックバック）が炸裂。撃破ごとに成長して巨大化し、最後の1駅が王者。視点はドラッグ回転・ホイールでズーム。</p>
+  </header>
+
+  <div class="controls">
+    <button class="btn primary" id="btnStart">▶ 開始</button>
+    <button class="btn" id="btnReset">↺ リセット</button>
+    <div class="slider">
+      <div class="row"><label for="speed">スピード</label><span class="val" id="speedVal">1.0×</span></div>
+      <input type="range" id="speed" min="0.25" max="3" step="0.25" value="1">
+    </div>
+    <div class="slider">
+      <div class="row"><label for="damage">ダメージ量</label><span class="val" id="damageVal">1.0×</span></div>
+      <input type="range" id="damage" min="0.3" max="3" step="0.1" value="1">
+    </div>
+    <label class="toggle"><input type="checkbox" id="autoRot" checked>自動回転</label>
+    <label class="toggle"><input type="checkbox" id="shadowTog" checked>影</label>
+    <div class="slider" style="min-width:150px">
+      <div class="row"><label for="stageSel">舞台</label></div>
+      <select id="stageSel" class="sel">
+        <option value="random">🎲 ランダム</option>
+        <option value="day">☀️ 昼の草原</option>
+        <option value="night">🌙 夜の草原（月）</option>
+        <option value="snow">❄️ 雪原（小雪）</option>
+        <option value="rain">🌧️ 小雨の草原</option>
+        <option value="desert">🏜️ 晴れの砂漠</option>
+        <option value="river">💧 浅瀬の川</option>
+        <option value="storm">⛈️ 雷雨</option>
+      </select>
+    </div>
+    <button class="btn" id="btnConfig">⚙ 駅別の強さ設定</button>
+  </div>
+
+  <div class="layout">
+    <div class="stage">
+      <div class="arena-wrap" id="arenaWrap">
+        <div class="loading" id="loading">3Dワールドを読み込み中…</div>
+        <div class="hint">ドラッグ＝視点回転／ホイール・ピンチ＝ズーム</div>
+        <div class="flash" id="flash"></div>
+        <div class="overlay" id="overlay">
+          <div class="champTitle">
+            <span class="crown">🏆</span>
+            <span class="lbl">優勝駅：</span><span class="champName" id="winName">—</span>
+          </div>
+          <div class="winInfo">
+            <div class="wiName" id="winFull"></div>
+            <div class="wiStat"><b id="winKo">0</b> 撃破 ・ ⚔<b id="winAtk">0</b></div>
+            <div class="wiActs">
+              <button class="btn primary" id="btnAgain">▶ もう一度</button>
+              <button class="btn" id="btnConfig2">⚙ 設定</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel">
+        <h2>生存駅 <span class="count" id="remain">30 / 30</span></h2>
+        <div class="body" id="aliveList"></div>
+      </div>
+      <div class="panel log">
+        <h2>実況ログ</h2>
+        <div class="body" id="log"><div class="empty">「開始」で観戦スタート</div></div>
+      </div>
+      <div class="panel fallen">
+        <h2>敗退順位</h2>
+        <div class="body" id="fallenList"><div class="empty">まだ全駅が生存中</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal" aria-hidden="true">
+  <div class="backdrop" id="backdrop"></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cfgTitle">
+    <header>
+      <h3 id="cfgTitle">駅別の強さ設定</h3>
+      <p>数値が大きいほど一撃が重く、撃破時の成長で雪だるま式に強くなります。初期値はおおよその乗降客数を反映。変更は次の対戦から反映されます。</p>
+    </header>
+    <div class="tools">
+      <button class="btn" id="btnDefault">初期値に戻す</button>
+      <button class="btn" id="btnRandom">ランダム化</button>
+      <button class="btn primary" id="btnClose" style="margin-left:auto">閉じる</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+"use strict";
+const loadingEl=document.getElementById('loading');
+function showError(msg){
+  loadingEl.style.display='flex';
+  loadingEl.classList.add('error');
+  loadingEl.textContent='⚠ '+msg;
+}
+if(typeof THREE==='undefined'){
+  showError('3Dライブラリ(Three.js)の読み込みに失敗しました。ネットワーク／拡張機能をご確認ください。');
+  return;
+}
+
+/* ===== 駅データ（初期攻撃力 ≒ 乗降客数イメージ 30–100） ===== */
+const STATION_DATA=[
+  {name:'東京',short:'東京',atk:82},{name:'神田',short:'神田',atk:50},
+  {name:'秋葉原',short:'秋葉',atk:70},{name:'御徒町',short:'御徒',atk:42},
+  {name:'上野',short:'上野',atk:68},{name:'鶯谷',short:'鶯谷',atk:30},
+  {name:'日暮里',short:'日暮',atk:50},{name:'西日暮里',short:'西日',atk:45},
+  {name:'田端',short:'田端',atk:38},{name:'駒込',short:'駒込',atk:38},
+  {name:'巣鴨',short:'巣鴨',atk:46},{name:'大塚',short:'大塚',atk:41},
+  {name:'池袋',short:'池袋',atk:92},{name:'目白',short:'目白',atk:39},
+  {name:'高田馬場',short:'馬場',atk:71},{name:'新大久保',short:'新大',atk:49},
+  {name:'新宿',short:'新宿',atk:100},{name:'代々木',short:'代々',atk:48},
+  {name:'原宿',short:'原宿',atk:55},{name:'渋谷',short:'渋谷',atk:86},
+  {name:'恵比寿',short:'恵比',atk:58},{name:'目黒',short:'目黒',atk:51},
+  {name:'五反田',short:'五反',atk:52},{name:'大崎',short:'大崎',atk:55},
+  {name:'品川',short:'品川',atk:80},{name:'高輪ゲートウェイ',short:'高輪',atk:35},
+  {name:'田町',short:'田町',atk:48},{name:'浜松町',short:'浜松',atk:53},
+  {name:'新橋',short:'新橋',atk:73},{name:'有楽町',short:'有楽',atk:56},
+];
+const DEFAULT_ATK=STATION_DATA.map(d=>d.atk);
+
+/* ===== 定数 ===== */
+const ARENA_R=28, BASE_RAD=1.1, RAD_CAP=2.4, ATK_CAP=220;
+const BASE_SPEED=6, SEEK=6, MAXSPEED=13, REST=0.85, WALL_REST=0.82, KNOCK_BASE=3;
+const HIT_CD=0.34, PUNCH_T=0.32, FLASH_T=0.18;
+const KILL_HEAL=0.34, KILL_MAXHP=8, KILL_ATK=2.6, KILL_RAD=0.12;
+const BODY_H=4.0, BAR_W=2.0;
+const ENERGY_RATE=0.13, SPECIAL_MULT=3.4, SPECIAL_REACH=3.4, SPECIAL_KNOCK=9;
+const SPEAR_DUR=0.78, SPEAR_IMPACT=0.30;                 // 槍：突き（突き切りで判定）
+const AXE_DUR=0.85, AXE_WIND=0.50, AXE_IMPACT=0.20;       // 斧：従来通り
+const SWORD_DUR=0.65, SWORD_WIND=0.30, SWORD_IMPACT=0.12; // 剣：振り下ろしを速く
+const BLOCK_CHANCE=0.30, BLOCK_KNOCK=2.2;                 // 盾ブロック：確率でダメージ0＋小さく相互ノックバック
+const FLEE_HP=0.30, FLEE_POWER=1.6, FLEE_NEAR=16, FLEE_ACCEL=1.35;
+const FLEE_RUN_DIST=10, FLEE_REST=1.8;   // 約10ブロック逃げる→約その分だけ動けず息切れ
+const AURA_BONUS=3.0;                     // 剣・斧の必殺リーチ延長（オーラ）
+const WEAPONS={
+  sword:{atkMul:1.00,cdMul:0.85,reach:0.15,tag:'剣'},
+  axe:  {atkMul:1.48,cdMul:1.30,reach:0.20,tag:'斧'},
+  spear:{atkMul:0.95,cdMul:1.00,reach:0.55,tag:'槍'},
+};
+const WEAPON_KEYS=['sword','axe','spear'];
+const SKIN_KEYS=['mob','knight','lizard','creeper','golem'];  // 衣装バリエーション
+const reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const rand=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const hueOf=i=>(i*137.508)%360;
+const hpHex=p=>p>0.5?'#62d27a':p>0.25?'#f2c94c':'#ef6a5a';
+const hpVar=p=>p>0.5?'var(--hp-good)':p>0.25?'var(--hp-mid)':'var(--hp-low)';
+
+/* ===== Three.js セットアップ ===== */
+const wrap=document.getElementById('arenaWrap');
+const SKY=0x9fd3ee;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(SKY);
+scene.fog=new THREE.Fog(SKY,75,185);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+wrap.appendChild(renderer.domElement);
+const canvas=renderer.domElement;
+
+const camera=new THREE.PerspectiveCamera(50,1.6,0.1,400);
+
+/* サイズの自己修復（埋め込みビューアでサイズ取得が遅れても確実に直す） */
+let curW=0,curH=0;
+function resizeIfNeeded(){
+  let w=wrap.clientWidth, h=wrap.clientHeight;
+  if(!w||!h){ w=w||Math.max(320,Math.floor(window.innerWidth*0.6)); h=h||420; }
+  if(w===curW&&h===curH) return;
+  curW=w; curH=h;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+
+/* ライト */
+const hemi=new THREE.HemisphereLight(0xcfeaff,0x4a6b3a,0.95); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff3df,0.95);
+sun.position.set(38,66,28); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+const sd=40;
+sun.shadow.camera.left=-sd; sun.shadow.camera.right=sd;
+sun.shadow.camera.top=sd; sun.shadow.camera.bottom=-sd;
+sun.shadow.camera.near=1; sun.shadow.camera.far=200; sun.shadow.bias=-0.0006;
+scene.add(sun); scene.add(sun.target);
+
+/* テクスチャ生成 */
+function grassTexture(){
+  const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+    const n=Math.random();
+    g.fillStyle=n<0.5?'#5fa83b':n<0.85?'#6cb845':'#548d33';
+    g.fillRect(x,y,1,1);
+  }
+  const t=new THREE.CanvasTexture(c);
+  t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(60,60);
+  return t;
+}
+function snowTexture(){
+  const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const n=Math.random();g.fillStyle=n<0.6?'#eef4fb':n<0.9?'#dde7f1':'#ffffff';g.fillRect(x,y,1,1);}
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(60,60);return t;
+}
+function sandTexture(){
+  const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const n=Math.random();g.fillStyle=n<0.5?'#d8b878':n<0.85?'#cfa962':'#e2c68b';g.fillRect(x,y,1,1);}
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(55,55);return t;
+}
+function riverbedTexture(){
+  const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const n=Math.random();g.fillStyle=n<0.5?'#b7a06a':n<0.82?'#a7905c':'#9a8a78';g.fillRect(x,y,1,1);}
+  for(let i=0;i<26;i++){g.fillStyle=Math.random()<0.5?'#8c8676':'#7d7a70';g.fillRect((Math.random()*32)|0,(Math.random()*32)|0,2,2);}
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(50,50);return t;
+}
+function waterTexture(){
+  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+  g.fillStyle='#3f93b8';g.fillRect(0,0,64,64);
+  for(let i=0;i<90;i++){g.fillStyle='rgba(255,255,255,'+(0.05+Math.random()*0.12).toFixed(3)+')';g.fillRect((Math.random()*64)|0,(Math.random()*64)|0,2+(Math.random()*8|0),1);}
+  for(let i=0;i<40;i++){g.fillStyle='rgba(20,70,100,0.22)';g.fillRect((Math.random()*64)|0,(Math.random()*64)|0,3,1);}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(22,22);return t;
+}
+function faceTexture(){
+  const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');
+  g.fillStyle='#c8a06a';g.fillRect(0,0,16,16);
+  g.fillStyle='#ffffff';g.fillRect(3,6,4,3);g.fillRect(9,6,4,3);
+  g.fillStyle='#3b2a6b';g.fillRect(5,6,2,3);g.fillRect(11,6,2,3);
+  g.fillStyle='#5a4326';g.fillRect(3,5,4,1);g.fillRect(9,5,4,1);
+  g.fillStyle='#a9744a';g.fillRect(7,9,2,2);
+  g.fillStyle='#5a3b2a';g.fillRect(5,12,6,1);
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;return t;
+}
+function shirtTexture(short,hex){
+  const c=document.createElement('canvas');c.width=64;c.height=96;const g=c.getContext('2d');
+  g.fillStyle=hex;g.fillRect(0,0,64,96);
+  g.fillStyle='rgba(255,255,255,0.10)';g.fillRect(0,0,64,12);
+  g.fillStyle='rgba(0,0,0,0.16)';g.fillRect(0,84,64,12);
+  g.font='bold 30px "Hiragino Kaku Gothic ProN",sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.lineWidth=4;g.strokeStyle='rgba(0,0,0,0.5)';g.strokeText(short,32,50);
+  g.fillStyle='#ffffff';g.fillText(short,32,50);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
+}
+function labelTexture(text){
+  const FONT='bold 34px "Hiragino Kaku Gothic ProN",sans-serif';
+  const c=document.createElement('canvas');
+  let g=c.getContext('2d'); g.font=FONT;
+  const tw=Math.ceil(g.measureText(text).width);
+  c.width=Math.max(48,tw+20); c.height=52;
+  g=c.getContext('2d');                       // 再取得（リサイズで状態がリセットされるため）
+  g.font=FONT; g.textAlign='center'; g.textBaseline='middle';
+  g.lineWidth=6; g.strokeStyle='rgba(8,12,18,0.85)'; g.strokeText(text,c.width/2,c.height/2);
+  g.fillStyle='#ffffff'; g.fillText(text,c.width/2,c.height/2);
+  const t=new THREE.CanvasTexture(c); t.anisotropy=4; t.userData={aspect:c.width/c.height};
+  return t;
+}
+const FACE_TEX=faceTexture();
+// ---- 衣装ごとの顔テクスチャ（16x16・ドット）----
+function pxTex(draw){
+  const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');
+  draw(g,c);
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;return t;
+}
+const KNIGHT_TEX=pxTex(g=>{                    // 兜のバイザー
+  g.fillStyle='#aeb6bf';g.fillRect(0,0,16,16);
+  g.fillStyle='#cdd4dc';g.fillRect(0,0,16,3);  // ハイライト
+  g.fillStyle='#33383f';g.fillRect(2,7,12,3);  // 横スリット
+  g.fillStyle='#23262b';g.fillRect(7,6,2,6);   // 縦スリット
+  g.fillStyle='#8a909a';g.fillRect(1,11,14,1);
+});
+const LIZARD_TEX=pxTex(g=>{                     // リザードマンの顔
+  g.fillStyle='#46a23f';g.fillRect(0,0,16,16);
+  g.fillStyle='#3a8a34';g.fillRect(0,11,16,5); // 顎まわり影
+  g.fillStyle='#e9d23a';g.fillRect(2,5,4,3);g.fillRect(10,5,4,3); // 目(黄)
+  g.fillStyle='#1e2a14';g.fillRect(3,5,1,3);g.fillRect(11,5,1,3); // 縦瞳
+  g.fillStyle='#234d1e';g.fillRect(6,2,1,1);g.fillRect(9,2,1,1);  // 鼻孔
+  g.fillStyle='#f2f2ea';g.fillRect(4,12,1,2);g.fillRect(7,12,1,2);g.fillRect(10,12,1,2); // 牙
+});
+const CREEPER_TEX=pxTex(g=>{                    // クリーパーの顔
+  g.fillStyle='#54b23f';g.fillRect(0,0,16,16);
+  // まだら
+  g.fillStyle='#49a336';for(let i=0;i<10;i++)g.fillRect((Math.random()*16)|0,(Math.random()*16)|0,2,2);
+  g.fillStyle='#0c100c';
+  g.fillRect(3,4,3,3); g.fillRect(10,4,3,3);    // 目
+  g.fillRect(6,7,4,5);                          // 鼻筋
+  g.fillRect(4,10,3,3); g.fillRect(9,10,3,3);   // 口の下部
+});
+const GOLEM_TEX=pxTex(g=>{                       // ゴーレムの顔
+  g.fillStyle='#969ba3';g.fillRect(0,0,16,16);
+  g.fillStyle='#7c7f85';g.fillRect(0,3,16,2);   // 眉
+  g.fillStyle='#33373d';g.fillRect(3,5,3,2);g.fillRect(10,5,3,2); // 目
+  g.fillStyle='#7c7f85';g.fillRect(7,6,2,6);    // 鼻
+  g.fillStyle='#5b5f66';g.fillRect(5,13,6,1);   // 口
+  g.fillStyle='#5f8f3a';g.fillRect(0,10,2,6);   // 苔
+});
+const FIREKNIGHT_TEX=pxTex(g=>{                  // ファイアナイトの兜（燃える目）
+  g.fillStyle='#2c2422';g.fillRect(0,0,16,16);   // 焦げた黒鉄
+  g.fillStyle='#3a302c';g.fillRect(0,0,16,3);
+  g.fillStyle='#ffd23a';g.fillRect(2,6,5,3);g.fillRect(9,6,5,3);   // 燃える目(芯)
+  g.fillStyle='#ff5a14';g.fillRect(2,5,5,1);g.fillRect(9,5,5,1);   // 目の上の炎
+  g.fillStyle='#ff7a1a';g.fillRect(3,9,3,1);g.fillRect(10,9,3,1);
+  g.fillStyle='#15100e';g.fillRect(7,7,2,5);     // 縦スリット
+});
+
+/* 地面（舞台で差し替え） */
+const GROUND_TEX={grass:grassTexture(),snow:snowTexture(),sand:sandTexture(),riverbed:riverbedTexture()};
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(260,260),
+  new THREE.MeshLambertMaterial({map:GROUND_TEX.grass}));
+ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+
+/* 境界（石ブロックのリング） */
+(function buildRing(){
+  const geo=new THREE.BoxGeometry(1.7,1.7,1.7);
+  const grp=new THREE.Group();
+  const N=54;
+  for(let i=0;i<N;i++){
+    const a=i/N*Math.PI*2;
+    const shade=0.5+Math.random()*0.2;
+    const m=new THREE.MeshLambertMaterial({color:new THREE.Color(shade,shade,shade*1.02)});
+    const cube=new THREE.Mesh(geo,m);
+    const r=ARENA_R+0.7;
+    cube.position.set(Math.cos(a)*r, 0.7+(i%2)*0.35, Math.sin(a)*r);
+    cube.castShadow=true; cube.receiveShadow=true;
+    grp.add(cube);
+  }
+  scene.add(grp);
+})();
+
+/* 雲 */
+const clouds=[];
+const cloudMat=new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x444444});
+(function buildClouds(){
+  for(let i=0;i<4;i++){
+    const g=new THREE.Group();
+    const n=4+(i%3);
+    for(let j=0;j<n;j++){
+      const s=rand(4,7);
+      const b=new THREE.Mesh(new THREE.BoxGeometry(s,s*0.6,s),cloudMat);
+      b.position.set(rand(-6,6),rand(-1,1),rand(-5,5));
+      g.add(b);
+    }
+    g.position.set(rand(-90,90),rand(34,46),rand(-90,90));
+    g.userData.spd=rand(0.6,1.4);
+    scene.add(g); clouds.push(g);
+  }
+})();
+
+/* ===== 舞台（背景）バリエーション ===== */
+// 月
+const moon=new THREE.Mesh(new THREE.SphereGeometry(6,18,14),new THREE.MeshBasicMaterial({color:0xeef2ff,fog:false}));
+moon.position.set(-64,74,-46); moon.visible=false; scene.add(moon);
+moon.add(new THREE.Mesh(new THREE.SphereGeometry(9,18,14),new THREE.MeshBasicMaterial({color:0xbcd0ff,transparent:true,opacity:0.16,depthWrite:false,fog:false})));
+// 星
+const stars=(function(){
+  const N=180,pos=new Float32Array(N*3);
+  for(let i=0;i<N;i++){pos[i*3]=rand(-180,180);pos[i*3+1]=rand(55,150);pos[i*3+2]=rand(-180,180);}
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const m=new THREE.PointsMaterial({color:0xffffff,size:1.5,sizeAttenuation:true,transparent:true,opacity:0.92,fog:false});
+  const p=new THREE.Points(g,m); p.visible=false; scene.add(p); return p;
+})();
+// 浅瀬の水面
+const waterMat=new THREE.MeshLambertMaterial({color:0x57a6c6,map:waterTexture(),transparent:true,opacity:0.6,depthWrite:false});
+const water=new THREE.Mesh(new THREE.PlaneGeometry(260,260),waterMat);
+water.rotation.x=-Math.PI/2; water.position.y=0.45; water.visible=false; scene.add(water);
+// 天候（雪・雨）
+const snowGroup=new THREE.Group(); snowGroup.visible=false; scene.add(snowGroup);
+const rainGroup=new THREE.Group(); rainGroup.visible=false; scene.add(rainGroup);
+const snowArr=[], rainArr=[];
+let rainMat=null;
+(function buildWeather(){
+  const snowMat=new THREE.MeshBasicMaterial({color:0xffffff}); const snowGeo=new THREE.BoxGeometry(0.17,0.17,0.17);
+  const sN=reduceMotion?40:140;
+  for(let i=0;i<sN;i++){const m=new THREE.Mesh(snowGeo,snowMat);m.position.set(rand(-44,44),rand(0,44),rand(-44,44));m.userData={vy:rand(2.4,4.6),drift:rand(0.3,0.9),ph:rand(0,6.28)};snowGroup.add(m);snowArr.push(m);}
+  rainMat=new THREE.MeshBasicMaterial({color:0xa6c8e2,transparent:true,opacity:0.6}); const rainGeo=new THREE.BoxGeometry(0.05,0.95,0.05);
+  const rN=reduceMotion?60:210;
+  for(let i=0;i<rN;i++){const m=new THREE.Mesh(rainGeo,rainMat);m.position.set(rand(-44,44),rand(0,44),rand(-44,44));m.rotation.z=0.12;m.userData={vy:rand(26,38)};rainGroup.add(m);rainArr.push(m);}
+})();
+
+const STAGES={
+  day:   {sky:0x9fd3ee,fog:[75,185],hemiSky:0xcfeaff,hemiGround:0x4a6b3a,hemiInt:0.95,sunCol:0xfff3df,sunInt:0.95,sunPos:[38,66,28],ground:'grass',cloudCol:0xffffff,cloudEmis:0x444444,clouds:true,weather:'none',moon:false,stars:false,water:false},
+  night: {sky:0x0c1430,fog:[55,150],hemiSky:0x33406b,hemiGround:0x182617,hemiInt:0.55,sunCol:0x9fb4e8,sunInt:0.5, sunPos:[-54,60,-32],ground:'grass',cloudCol:0x3a4258,cloudEmis:0x141a28,clouds:true,weather:'none',moon:true, stars:true, water:false},
+  snow:  {sky:0xcdd8e2,fog:[45,140],hemiSky:0xe8eef5,hemiGround:0x9aa6b0,hemiInt:1.0, sunCol:0xeaf0f7,sunInt:0.8, sunPos:[30,64,26], ground:'snow', cloudCol:0xdfe6ee,cloudEmis:0x69727f,clouds:true,weather:'snow',moon:false,stars:false,water:false},
+  rain:  {sky:0x7e8a96,fog:[48,150],hemiSky:0x9aa6b2,hemiGround:0x3f5236,hemiInt:0.72,sunCol:0xc4ccd4,sunInt:0.5, sunPos:[24,60,30], ground:'grass',cloudCol:0x6a7280,cloudEmis:0x202730,clouds:true,weather:'rain',moon:false,stars:false,water:false},
+  desert:{sky:0xe6cf95,fog:[85,215],hemiSky:0xfbe7b0,hemiGround:0xbb9150,hemiInt:1.05,sunCol:0xffe7b0,sunInt:1.15,sunPos:[40,70,20], ground:'sand', clouds:false,weather:'none',moon:false,stars:false,water:false},
+  river: {sky:0x9fd3ee,fog:[70,185],hemiSky:0xcfeaff,hemiGround:0x5a7a72,hemiInt:0.98,sunCol:0xfff3df,sunInt:0.95,sunPos:[34,64,28],ground:'riverbed',cloudCol:0xffffff,cloudEmis:0x444444,clouds:true,weather:'none',moon:false,stars:false,water:true},
+  storm: {sky:0x363e4a,fog:[40,135],hemiSky:0x4b5563,hemiGround:0x2a3a2c,hemiInt:0.55,sunCol:0x9aa6b4,sunInt:0.30,sunPos:[18,58,28],ground:'grass',cloudCol:0x454d59,cloudEmis:0x161b24,clouds:true,weather:'rain',moon:false,stars:false,water:false},
+};
+const STAGE_IDS=['day','night','snow','rain','desert','river','storm'];
+let stageMode='random', currentStage='day', weather='none';
+
+function applyStage(id){
+  const s=STAGES[id]||STAGES.day; currentStage=id;
+  const skyc=new THREE.Color(s.sky);
+  scene.background=skyc; scene.fog.color.copy(skyc); scene.fog.near=s.fog[0]; scene.fog.far=s.fog[1];
+  hemi.color.setHex(s.hemiSky); hemi.groundColor.setHex(s.hemiGround); hemi.intensity=s.hemiInt;
+  sun.color.setHex(s.sunCol); sun.intensity=s.sunInt; sun.position.set(s.sunPos[0],s.sunPos[1],s.sunPos[2]); sun.target.position.set(0,0,0);
+  ground.material.map=GROUND_TEX[s.ground]; ground.material.needsUpdate=true;
+  for(const c of clouds) c.visible=!!s.clouds;
+  if(s.clouds){ cloudMat.color.setHex(s.cloudCol); cloudMat.emissive.setHex(s.cloudEmis); }
+  moon.visible=!!s.moon; stars.visible=!!s.stars; water.visible=!!s.water;
+  weather=s.weather; snowGroup.visible=(weather==='snow'); rainGroup.visible=(weather==='rain');
+  if(rainMat) rainMat.opacity=(id==='storm')?0.82:0.6;
+}
+function pickStage(){ currentStage=(stageMode==='random')?STAGE_IDS[Math.floor(Math.random()*STAGE_IDS.length)]:stageMode; applyStage(currentStage); }
+function updateWeather(dt){
+  if(weather==='snow'){
+    for(const m of snowArr){ m.userData.ph+=dt*2.2; m.position.y-=m.userData.vy*dt; m.position.x+=Math.sin(m.userData.ph)*m.userData.drift*dt*4; if(m.position.y<0.1){m.position.y=44;m.position.x=rand(-44,44);m.position.z=rand(-44,44);} }
+  } else if(weather==='rain'){
+    const storm=currentStage==='storm', vmul=storm?1.5:1, wind=storm?6.8:3.2;   // 雷雨は強く降る
+    for(const m of rainArr){ m.position.y-=m.userData.vy*vmul*dt; m.position.x+=wind*dt; if(m.position.y<0.1){m.position.y=44;m.position.x=rand(-44,44);m.position.z=rand(-44,44);} }
+  }
+  if(currentStage==='river'){ waterMat.map.offset.y-=dt*0.05; waterMat.map.offset.x-=dt*0.02; }
+}
+
+/* 共有ジオメトリ（使い回し・破棄しない） */
+const GEO={
+  head:new THREE.BoxGeometry(1,1,1),
+  torso:new THREE.BoxGeometry(1,1.5,0.5),
+  limb:new THREE.BoxGeometry(0.5,1.5,0.5),
+  particle:new THREE.BoxGeometry(0.34,0.34,0.34),
+  snout:new THREE.BoxGeometry(0.66,0.42,0.55),   // リザードの口先
+  plume:new THREE.BoxGeometry(0.16,0.55,0.7),     // 騎士の前立て
+  tail:new THREE.BoxGeometry(0.34,0.34,1.25),     // リザードの尻尾
+  moss:new THREE.BoxGeometry(0.4,0.22,0.42),      // ゴーレムの苔
+  blast:new THREE.SphereGeometry(1,12,8),         // 爆発の衝撃波
+  cyl:new THREE.CylinderGeometry(1,1,1,14),        // 火柱・キノコの茎
+  flame:new THREE.ConeGeometry(0.26,0.9,6),        // ファイアナイトの炎
+};
+
+/* 武器ジオメトリ（共有・破棄しない） */
+const WGEO={
+  grip:new THREE.BoxGeometry(0.16,0.45,0.16),
+  guard:new THREE.BoxGeometry(0.55,0.16,0.18),
+  bladeMid:new THREE.BoxGeometry(0.18,0.95,0.07),
+  bladeTip:new THREE.BoxGeometry(0.18,0.34,0.07),
+  axeHandle:new THREE.BoxGeometry(0.16,1.6,0.16),
+  axeBit:new THREE.BoxGeometry(0.52,0.72,0.12),
+  axePoll:new THREE.BoxGeometry(0.22,0.42,0.14),
+  spearShaft:new THREE.BoxGeometry(0.13,2.7,0.13),
+  spearTip:new THREE.BoxGeometry(0.2,0.42,0.2),
+  shieldFace:new THREE.BoxGeometry(0.95,1.18,0.16),
+  shieldBoss:new THREE.BoxGeometry(0.3,0.3,0.12),
+  swordAura:new THREE.BoxGeometry(0.5,2.7,0.14),
+  axeAura:new THREE.BoxGeometry(1.15,1.15,0.34),
+};
+const C_STEEL=0xcdd6e0, C_WOOD=0x6b4a2b, C_DARK=0x2b3038;
+const C_STEEL_COL=new THREE.Color(C_STEEL);
+const mkMat=c=>new THREE.MeshLambertMaterial({color:c});
+function meshOf(geo,mat,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=true;return m;}
+function auraOf(geo,x,y,z){
+  const m=new THREE.MeshLambertMaterial({color:C_STEEL,transparent:true,opacity:0,depthWrite:false});
+  const mesh=new THREE.Mesh(geo,m); mesh.position.set(x,y,z); mesh.visible=false;
+  return {mesh,mat:m};
+}
+
+/* それぞれ {group, mats, bladeMats, aura, auraMat} を返す。長手は +Y。bladeMats=発光する刃。aura=必殺時に出すリーチ延長オーラ。 */
+function buildSword(){
+  const g=new THREE.Group(); const steel=mkMat(C_STEEL),wood=mkMat(C_WOOD),dark=mkMat(C_DARK);
+  g.add(meshOf(WGEO.grip,wood,0,0,0));
+  g.add(meshOf(WGEO.guard,dark,0,0.26,0));
+  g.add(meshOf(WGEO.bladeMid,steel,0,0.815,0));
+  g.add(meshOf(WGEO.bladeTip,steel,0,1.46,0));
+  const a=auraOf(WGEO.swordAura,0,1.25,0); g.add(a.mesh);
+  return {group:g,mats:[steel,wood,dark,a.mat],bladeMats:[steel],aura:a.mesh,auraMat:a.mat};
+}
+function buildAxe(){
+  const g=new THREE.Group(); const steel=mkMat(C_STEEL),wood=mkMat(C_WOOD),dark=mkMat(C_DARK);
+  g.add(meshOf(WGEO.axeHandle,wood,0,0.5,0));
+  g.add(meshOf(WGEO.axeBit,steel,0.30,1.05,0));
+  g.add(meshOf(WGEO.axePoll,dark,-0.16,1.05,0));
+  const a=auraOf(WGEO.axeAura,0.28,1.05,0); g.add(a.mesh);
+  return {group:g,mats:[steel,wood,dark,a.mat],bladeMats:[steel],aura:a.mesh,auraMat:a.mat};
+}
+function buildSpear(){
+  const g=new THREE.Group(); const steel=mkMat(C_STEEL),wood=mkMat(C_WOOD);
+  g.add(meshOf(WGEO.spearShaft,wood,0,0.85,0));
+  g.add(meshOf(WGEO.spearTip,steel,0,2.36,0));
+  return {group:g,mats:[steel,wood],bladeMats:[steel],aura:null,auraMat:null};
+}
+function buildShield(col){
+  const g=new THREE.Group(); const face=mkMat(col),boss=mkMat(C_STEEL),rim=mkMat(C_DARK);
+  g.add(meshOf(WGEO.shieldFace,face,0,0,0));
+  g.add(meshOf(WGEO.shieldBoss,boss,0,0,0.1));
+  return {group:g,mats:[face,boss,rim],bladeMats:[]};
+}
+const WBUILD={sword:buildSword,axe:buildAxe,spear:buildSpear};
+
+/* 必殺テキスト（共有テクスチャ） */
+const HISSATSU_TEX=(function(){
+  const c=document.createElement('canvas');c.width=256;c.height=80;const g=c.getContext('2d');
+  g.font='bold 54px "Hiragino Kaku Gothic ProN",sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.lineWidth=9;g.strokeStyle='rgba(24,8,0,0.92)';g.strokeText('必殺！',128,42);
+  g.fillStyle='#ffd23a';g.fillText('必殺！',128,42);
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
+})();
+
+/* ===== キャラ生成（マイクラ風ボクセル人型） ===== */
+function buildChar(st){
+  const root=new THREE.Group();
+  const body=new THREE.Group(); root.add(body);
+
+  const col=new THREE.Color().setHSL(st.hue/360,0.62,0.55);
+  const hex='#'+col.getHexString();
+  st.colorHex=col.getHex();
+
+  // ---- 衣装パレット ----
+  const mats=[];
+  const M=c=>{const m=new THREE.MeshLambertMaterial({color:c});mats.push(m);return m;};
+  const Mtex=t=>{const m=new THREE.MeshLambertMaterial({map:t});mats.push(m);return m;};
+  let mBody,mArm,mLeg,mHeadSide,mHeadTop,mHeadBack,mFace,mFront;
+  let shirtTex=null;                 // mob のみ胴に駅名ラベル
+  const extras=[];                   // {geo,mat,parent,x,y,z,rx}
+
+  switch(st.skin){
+    case 'knight':{
+      mBody=M(0xb9c0c9); mArm=M(0x9aa1ab); mLeg=M(0x7d858f);
+      const h=M(0xc2c9d2); mHeadSide=mHeadTop=mHeadBack=h;
+      mFace=Mtex(KNIGHT_TEX); mFront=mBody;
+      extras.push({geo:GEO.plume,mat:M(col.getHex()),parent:'head',x:0,y:0.6,z:-0.04}); // 駅カラーの前立て
+      break; }
+    case 'lizard':{
+      mBody=M(0x3f8f3a); mArm=M(0x368031); mLeg=M(0x2f6f2c);
+      const h=M(0x46a23f); mHeadSide=mHeadTop=mHeadBack=h;
+      mFace=Mtex(LIZARD_TEX); mFront=M(0x7cc24f);              // 腹は明るい緑
+      extras.push({geo:GEO.snout,mat:M(0x49a23f),parent:'head',x:0,y:-0.12,z:0.62});
+      extras.push({geo:GEO.tail, mat:M(0x357f31),parent:'body',x:0,y:1.5,z:-0.5,rx:-0.4});
+      break; }
+    case 'creeper':{
+      mBody=M(0x54b23f); mArm=M(0x4aa53a); mLeg=M(0x46a036);
+      const h=M(0x57b341); mHeadSide=mHeadTop=mHeadBack=h;
+      mFace=Mtex(CREEPER_TEX); mFront=mBody;
+      break; }
+    case 'golem':{
+      mBody=M(0x8d8f93); mArm=M(0x7d8085); mLeg=M(0x6f7176);
+      const h=M(0x9398a0); mHeadSide=mHeadTop=mHeadBack=h;
+      mFace=Mtex(GOLEM_TEX); mFront=mBody;
+      extras.push({geo:GEO.moss,mat:M(0x5f8f3a),parent:'body',x:0.36,y:2.78,z:0.18});
+      extras.push({geo:GEO.moss,mat:M(0x5f8f3a),parent:'body',x:-0.3,y:1.9,z:-0.2});
+      break; }
+    case 'fireknight':{      // 激レア・全身が燃える黒鉄の騎士
+      mBody=M(0x3a2f2b); mArm=M(0x322723); mLeg=M(0x281f1c);
+      const h=M(0x3f332e); mHeadSide=mHeadTop=mHeadBack=h;
+      mFace=Mtex(FIREKNIGHT_TEX); mFront=mBody;
+      break; }
+    default:{ // mob 一般人
+      mBody=M(col.getHex()); mArm=mBody; mLeg=M(0x394a63);
+      mHeadSide=M(0xc8a06a); mHeadTop=mHeadBack=M(0x4a3725);
+      mFace=Mtex(FACE_TEX);
+      shirtTex=shirtTexture(st.short,hex); mFront=Mtex(shirtTex);
+    }
+  }
+
+  // 頭: [+x,-x,+y(top),-y,+z(front),-z(back)]
+  const head=new THREE.Mesh(GEO.head,[mHeadSide,mHeadSide,mHeadTop,mHeadSide,mFace,mHeadBack]);
+  head.position.y=BODY_H-0.5; head.castShadow=true; body.add(head);
+
+  // 胴
+  const torso=new THREE.Mesh(GEO.torso,[mBody,mBody,mBody,mBody,mFront,mBody]);
+  torso.position.y=2.25; torso.castShadow=true; body.add(torso);
+
+  function limb(px,py,mat){
+    const pivot=new THREE.Group(); pivot.position.set(px,py,0);
+    const mesh=new THREE.Mesh(GEO.limb,mat); mesh.position.y=-0.75; mesh.castShadow=true;
+    pivot.add(mesh); body.add(pivot); return pivot;
+  }
+  const la=limb(-0.76,3.0,mArm), ra=limb(0.76,3.0,mArm);
+  const ll=limb(-0.26,1.5,mLeg), rl=limb(0.26,1.5,mLeg);
+
+  // 装飾パーツ
+  for(const e of extras){
+    const m=new THREE.Mesh(e.geo,e.mat); m.position.set(e.x,e.y,e.z); if(e.rx)m.rotation.x=e.rx; m.castShadow=true;
+    (e.parent==='head'?head:body).add(m);
+  }
+
+  // ファイアナイトの炎（頭＋肩。加算合成で発光、毎フレーム揺らめく）
+  let flames=null;
+  if(st.skin==='fireknight'){
+    flames=[];
+    const addFlame=(parent,x,y,z,sc)=>{
+      const mat=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:0.92,depthWrite:false,blending:THREE.AdditiveBlending});
+      const m=new THREE.Mesh(GEO.flame,mat); m.position.set(x,y,z); m.scale.setScalar(sc); parent.add(m);
+      flames.push({mesh:m,mat,bx:x,bz:z,by:y,ph:Math.random()*6.28});
+    };
+    // 頭の上から立ちのぼる炎
+    addFlame(head,0,1.05,0,1.25);
+    addFlame(head,0.3,0.92,0,0.95); addFlame(head,-0.3,0.92,0,0.95);
+    addFlame(head,0,0.92,0.3,0.9);  addFlame(head,0,0.92,-0.3,0.9);
+    // 肩の炎
+    addFlame(body,0.78,3.7,0,0.8); addFlame(body,-0.78,3.7,0,0.8);
+  }
+
+  // 武器（右手）：剣/斧/槍。長手は +Y なので右手で前方(+Z)を向くよう x+90°回転
+  const weaponMats=[], bladeMats=[];
+  const wb=(WBUILD[st.weapon]||buildSword)();
+  if(st.weapon==='spear') wb.group.position.set(-0.76,-1.45,0.06);   // 両手持ちのため中央寄せ
+  else wb.group.position.set(0,-1.45,0.06);
+  wb.group.rotation.x=Math.PI/2;
+  ra.add(wb.group); weaponMats.push(...wb.mats); bladeMats.push(...wb.bladeMats);
+  if(wb.auraMat) weaponMats.push(wb.auraMat);
+  const weaponGroup=wb.group, auraMesh=wb.aura||null, auraMat=wb.auraMat||null;
+  // 盾（左手）
+  if(st.shield){
+    const sh=buildShield(col);
+    sh.group.position.set(0.02,-1.3,0.16);
+    la.add(sh.group); weaponMats.push(...sh.mats);
+  }
+  // 必殺時に光る刃（ライトセーバー）の色：駅カラーを鮮やかにしたもの
+  st.saber=new THREE.Color().setHSL(st.hue/360,1.0,0.62);
+
+  // 頭上HUD（ビルボード）: name(最大4文字) + HP + 気力
+  const hud=new THREE.Group(); root.add(hud);
+  function sprite(mat){const s=new THREE.Sprite(mat);return s;}
+  const labTex=labelTexture(st.name.slice(0,4));
+  const labAspect=(labTex.userData&&labTex.userData.aspect)||3;
+  const nameMat=new THREE.SpriteMaterial({map:labTex,transparent:true,depthWrite:false});
+  const nameS=sprite(nameMat); const NH=1.2; nameS.scale.set(NH*labAspect,NH,1); nameS.position.y=1.1; nameS.renderOrder=3;
+  const bgMat=new THREE.SpriteMaterial({color:0x121821,transparent:true,depthWrite:false});
+  const hpBg=sprite(bgMat); hpBg.scale.set(BAR_W+0.12,0.3,1); hpBg.position.y=0.32; hpBg.renderOrder=1;
+  const fillMat=new THREE.SpriteMaterial({color:0x62d27a,transparent:true,depthWrite:false});
+  const hpFill=sprite(fillMat); hpFill.scale.set(BAR_W,0.2,1); hpFill.position.set(0,0.32,0); hpFill.renderOrder=2;
+  const enbgMat=new THREE.SpriteMaterial({color:0x0d1626,transparent:true,depthWrite:false});
+  const enBg=sprite(enbgMat); enBg.scale.set(BAR_W+0.12,0.16,1); enBg.position.y=0.12; enBg.renderOrder=1;
+  const enfMat=new THREE.SpriteMaterial({color:0x49d6e0,transparent:true,depthWrite:false});
+  const enFill=sprite(enfMat); enFill.scale.set(BAR_W,0.1,1); enFill.position.set(0,0.12,0); enFill.renderOrder=2;
+  hud.add(hpBg); hud.add(hpFill); hud.add(enBg); hud.add(enFill); hud.add(nameS);
+
+  scene.add(root);
+
+  st.refs={root,body,head,torso,la,ra,ll,rl,hud,hpFill,enFill,
+    mats,
+    weaponMats, bladeMats, weaponGroup, auraMesh, auraMat, flames,
+    textures:[shirtTex,nameMat.map].filter(Boolean),
+    sprMats:[nameMat,bgMat,fillMat,enbgMat,enfMat]};
+}
+function disposeChar(st){
+  const r=st.refs; if(!r) return;
+  scene.remove(r.root);
+  r.mats.forEach(m=>m.dispose());
+  if(r.weaponMats) r.weaponMats.forEach(m=>m.dispose());
+  if(r.flames) r.flames.forEach(f=>f.mat.dispose());
+  r.sprMats.forEach(m=>m.dispose());
+  r.textures.forEach(t=>t&&t.dispose());
+  st.refs=null;
+}
+
+/* ===== シミュレーション状態 ===== */
+let stations=[], placements=[], logs=[], particles=[];
+let running=false, finished=false, started=false;
+let speed=1, dmgMul=1, winner=null, camShake=0;
+
+function spawnVisualsClear(){ stations.forEach(disposeChar); particles.forEach(p=>{scene.remove(p);p.material.dispose();}); particles=[]; blasts.forEach(b=>{scene.remove(b.grp); b.mats.forEach(m=>m.dispose());}); blasts=[]; clearFloaters3d(); }
+
+function spawn(){
+  spawnVisualsClear();
+  stations=STATION_DATA.map((d,i)=>{
+    const wk=WEAPON_KEYS[Math.floor(Math.random()*WEAPON_KEYS.length)];
+    const W=WEAPONS[wk];
+    const shield = wk==='sword';   // 片手剣は必ず盾を持つ（盾なしは廃止）
+    const skin = SKIN_KEYS[Math.floor(Math.random()*SKIN_KEYS.length)];
+    return {
+      id:i,name:d.name,short:d.short,hue:hueOf(i),
+      atk:d.atk,hp:100,maxHp:100,rad:BASE_RAD,
+      x:Math.cos(i)*rand(6,ARENA_R-6), z:Math.sin(i)*rand(6,ARENA_R-6),
+      vx:0,vz:0,cd:0,flash:0,punch:0,ko:0,alive:true,yaw:rand(0,6.28),walk:0,
+      tgx:0,tgz:0,hasT:false, skin, exploded:false,
+      weapon:wk, wtag:W.tag, atkMul:W.atkMul, cdMul:W.cdMul, reach:W.reach,
+      shield, defMul:1.0, spd:1,
+      energy:0, specialT:0, specialHit:false, specialMax:0, impactT:0, windT:0, fleeing:false,
+      fleeState:'none', fleeDist:0, fleeTimer:0,
+      hold:false, duelPhase:'spacing', duelTimer:0, duelDir:(Math.random()<0.5?1:-1), sweatAcc:0
+    };
+  });
+  // 重なり緩和
+  for(let k=0;k<70;k++){
+    for(let a=0;a<stations.length;a++)for(let b=a+1;b<stations.length;b++){
+      const A=stations[a],B=stations[b];
+      let dx=B.x-A.x,dz=B.z-A.z,d=Math.hypot(dx,dz)||0.01,min=A.rad+B.rad+1;
+      if(d<min){const o=(min-d)/2,nx=dx/d,nz=dz/d;A.x-=nx*o;A.z-=nz*o;B.x+=nx*o;B.z+=nz*o;}
+    }
+    for(const s of stations){
+      const d=Math.hypot(s.x,s.z),m=ARENA_R-s.rad-1;
+      if(d>m){s.x=s.x/d*m;s.z=s.z/d*m;}
+    }
+  }
+  // 約1/256でファイアナイトが1体だけ降臨（必ずしも毎回は出ない）
+  if(Math.random()<1/256){
+    const fk=stations[Math.floor(Math.random()*stations.length)];
+    const W=WEAPONS.sword;
+    fk.skin='fireknight';
+    fk.weapon='sword'; fk.wtag=W.tag; fk.atkMul=W.atkMul; fk.cdMul=W.cdMul; fk.reach=W.reach; fk.shield=true;
+    fk.maxHp=200; fk.hp=200;          // 体力2倍
+    fk.atk=fk.atk*2;                   // 攻撃2倍
+    fk.defMul=0.5;                     // 防御2倍（被ダメ半減）
+    fk.spd=2;                          // スピード2倍
+  }
+  for(const s of stations){
+    const a=Math.random()*Math.PI*2,sp=BASE_SPEED*rand(0.5,1);
+    s.vx=Math.cos(a)*sp; s.vz=Math.sin(a)*sp; s.yaw=a;
+    buildChar(s);
+  }
+  placements=[]; logs=[]; finished=false; winner=null; camShake=0;
+}
+
+/* ===== エフェクト ===== */
+function poof(x,z,colorHex){
+  if(particles.length>240) return;
+  const n=reduceMotion?8:18;
+  for(let i=0;i<n;i++){
+    const c=i<n*0.7?colorHex:0xcfcfcf;
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:c}));
+    m.position.set(x+rand(-.6,.6),rand(1.5,3.5),z+rand(-.6,.6));
+    const a=Math.random()*Math.PI*2,sp=rand(3,11);
+    m.userData={vx:Math.cos(a)*sp,vy:rand(4,10),vz:Math.sin(a)*sp,life:rand(.6,1.0),spin:rand(-6,6)};
+    scene.add(m); particles.push(m);
+  }
+}
+function spark(x,z){
+  if(reduceMotion||particles.length>200) return;
+  for(let i=0;i<2;i++){
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x666666}));
+    m.position.set(x+rand(-.4,.4),rand(2,3),z+rand(-.4,.4));m.scale.setScalar(0.6);
+    const a=Math.random()*Math.PI*2,sp=rand(2,6);
+    m.userData={vx:Math.cos(a)*sp,vy:rand(2,5),vz:Math.sin(a)*sp,life:0.3,spin:rand(-4,4)};
+    scene.add(m); particles.push(m);
+  }
+}
+function blockFx(x,z){
+  // 盾ブロック：発光しない鋼色の小さな飛沫だけ
+  if(reduceMotion||particles.length>200) return;
+  for(let i=0;i<7;i++){
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:0xc2c9d2}));
+    m.position.set(x+rand(-.3,.3),rand(2,3),z+rand(-.3,.3)); m.scale.setScalar(rand(0.35,0.65));
+    const a=Math.random()*Math.PI*2,sp=rand(2,5);
+    m.userData={vx:Math.cos(a)*sp,vy:rand(2,5),vz:Math.sin(a)*sp,life:rand(.25,.45),spin:rand(-5,5)};
+    scene.add(m); particles.push(m);
+  }
+}
+function sweatFx(x,y,z){
+  // 疲労時の汗：薄青の小さなしずくが飛ぶ
+  if(reduceMotion||particles.length>240) return;
+  for(let i=0;i<2;i++){
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:0xbfe6ff,emissive:0x1c4358}));
+    m.position.set(x+rand(-.45,.45),y+rand(-.1,.35),z+rand(-.45,.45)); m.scale.setScalar(rand(0.2,0.34));
+    const a=Math.random()*Math.PI*2,sp=rand(1.4,3.2);
+    m.userData={vx:Math.cos(a)*sp,vy:rand(1.5,3.4),vz:Math.sin(a)*sp,life:rand(.4,.7),spin:rand(-3,3)};
+    scene.add(m); particles.push(m);
+  }
+}
+function splashFx(x,z){
+  // 川を歩くときの水しぶき
+  if(reduceMotion||particles.length>250) return;
+  for(let i=0;i<3;i++){
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:0xbfe3f2,emissive:0x174150}));
+    m.position.set(x+rand(-.4,.4),0.5,z+rand(-.4,.4)); m.scale.setScalar(rand(0.18,0.34));
+    const a=Math.random()*Math.PI*2,sp=rand(1.5,3.8);
+    m.userData={vx:Math.cos(a)*sp,vy:rand(2.6,5.0),vz:Math.sin(a)*sp,life:rand(.3,.55),spin:rand(-3,3)};
+    scene.add(m); particles.push(m);
+  }
+}
+/* エンダードラゴン（闘技場上空を雄大に曲線を描いて横切る） */
+function buildDragon(){
+  const g=new THREE.Group(); g.rotation.order='YXZ';
+  const black=new THREE.MeshLambertMaterial({color:0x0e0e15});
+  const dark =new THREE.MeshLambertMaterial({color:0x18151f});
+  const eyeM =new THREE.MeshBasicMaterial({color:0xc46bff});
+  const memM =new THREE.MeshLambertMaterial({color:0x16131f,transparent:true,opacity:0.96,side:THREE.DoubleSide});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(2.4,2.2,5.0),black); body.castShadow=true; g.add(body);
+  const hump=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.8,3.2),dark); hump.position.set(0,1.3,-0.2); g.add(hump);
+  // 首・頭（+Z＝前方）
+  const n1=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.5,2.2),black); n1.position.set(0,0.5,3.3); n1.castShadow=true; g.add(n1);
+  const n2=new THREE.Mesh(new THREE.BoxGeometry(1.2,1.2,1.8),black); n2.position.set(0,1.0,4.9); g.add(n2);
+  const headG=new THREE.Group(); headG.position.set(0,1.3,6.1); g.add(headG);
+  const head=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.6,2.2),black); head.castShadow=true; headG.add(head);
+  const jaw =new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,1.7),dark);  jaw.position.set(0,-0.9,0.35); headG.add(jaw);
+  const snout=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.8,1.0),black);snout.position.set(0,0.25,1.4); headG.add(snout);
+  const eL=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.46,0.3),eyeM); eL.position.set(0.56,0.42,0.95); headG.add(eL);
+  const eR=eL.clone(); eR.position.x=-0.56; headG.add(eR);
+  const hoL=new THREE.Mesh(new THREE.BoxGeometry(0.3,1.1,0.3),dark); hoL.position.set(0.62,1.15,-0.25); hoL.rotation.z=0.32; headG.add(hoL);
+  const hoR=hoL.clone(); hoR.position.x=-0.62; hoR.rotation.z=-0.32; headG.add(hoR);
+  // 尾（-Z、しなる連結）
+  const tail=new THREE.Group(); tail.position.set(0,0.1,-2.7); g.add(tail);
+  let parent=tail, size=1.7; const tailSegs=[];
+  for(let i=0;i<6;i++){
+    const seg=new THREE.Group(); seg.position.z=(i===0?0:-1.55);
+    const m=new THREE.Mesh(new THREE.BoxGeometry(size,size,1.7),black); m.castShadow=true; seg.add(m);
+    parent.add(seg); tailSegs.push(seg); parent=seg; size*=0.82;
+  }
+  // 翼（肩で羽ばたく・大きな膜）
+  function wing(side){
+    const w=new THREE.Group(); w.position.set(side*1.0,0.8,0.4);
+    const arm=new THREE.Mesh(new THREE.BoxGeometry(5.0,0.35,0.55),black); arm.position.x=side*2.5; arm.castShadow=true; w.add(arm);
+    const mem=new THREE.Mesh(new THREE.BoxGeometry(5.0,0.12,3.8),memM); mem.position.set(side*2.5,-0.12,-1.4); mem.castShadow=true; w.add(mem);
+    const fin=new THREE.Mesh(new THREE.BoxGeometry(5.0,0.2,0.2),dark); fin.position.set(side*2.5,0,-3.2); w.add(fin);
+    return w;
+  }
+  const lw=wing(1), rw=wing(-1); g.add(lw); g.add(rw);
+  g.scale.setScalar(1.3);
+  return {group:g,lw,rw,tailSegs,headG};
+}
+function bez(p0,p1,p2,p3,t){
+  const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;
+  return {x:a*p0.x+b*p1.x+c*p2.x+d*p3.x, y:a*p0.y+b*p1.y+c*p2.y+d*p3.y, z:a*p0.z+b*p1.z+c*p2.z+d*p3.z};
+}
+const dragon=buildDragon(); dragon.group.visible=false; scene.add(dragon.group);
+const dragonSt={active:false,t:0,next:rand(8,16),dur:8,flap:0,lastHeading:0,p0:null,p1:null,p2:null,p3:null};
+function startDragon(){
+  const a0=Math.random()*Math.PI*2, D=ARENA_R+34;
+  const px=Math.cos(a0), pz=Math.sin(a0);
+  const perpx=Math.cos(a0+Math.PI/2), perpz=Math.sin(a0+Math.PI/2);
+  const side=Math.random()<0.5?1:-1, bow=rand(36,60), side2=Math.random()<0.35?-side:side;  // たまにS字
+  const yA=rand(22,28), yB=rand(22,28), yLow=rand(12,17);
+  const p0={x:px*D,y:yA,z:pz*D}, p3={x:-px*D,y:yB,z:-pz*D};
+  const p1={x:px*D*0.34+perpx*bow*side, y:yLow, z:pz*D*0.34+perpz*bow*side};
+  const p2={x:-px*D*0.32+perpx*bow*side2, y:yLow, z:-pz*D*0.32+perpz*bow*side2};
+  const speed=rand(13,18); dragonSt.dur=(2*D)/speed;
+  Object.assign(dragonSt,{active:true,t:0,flap:0,lastHeading:a0,p0,p1,p2,p3});
+  dragon.group.visible=true;
+}
+function updateDragon(dt){
+  const T=dragonSt;
+  if(!T.active){ if(running){ T.next-=dt; if(T.next<=0){ T.next=rand(16,30); startDragon(); } } return; }
+  T.t+=dt; const u=T.t/T.dur;
+  if(u>=1){ T.active=false; dragon.group.visible=false; return; }
+  const p=bez(T.p0,T.p1,T.p2,T.p3,u), q=bez(T.p0,T.p1,T.p2,T.p3,Math.min(1,u+0.012));
+  const undy=Math.sin(u*Math.PI*3)*1.6;                       // ゆるやかな上下のうねり
+  dragon.group.position.set(p.x,p.y+undy,p.z);
+  const dx=q.x-p.x, dy=q.y-p.y, dz=q.z-p.z;
+  const heading=Math.atan2(dx,dz);
+  let dh=heading-T.lastHeading; while(dh>Math.PI)dh-=2*Math.PI; while(dh<-Math.PI)dh+=2*Math.PI; T.lastHeading=heading;
+  const bank=clamp(-dh*8,-0.7,0.7), pitch=clamp(-dy*0.4,-0.35,0.35);  // 旋回で傾く
+  dragon.group.rotation.set(pitch,heading,bank);
+  T.flap+=dt*2.1; const fl=Math.sin(T.flap)*0.62+0.08;        // 翼をゆっくり大きく
+  dragon.lw.rotation.z=fl; dragon.rw.rotation.z=-fl;
+  for(let i=0;i<dragon.tailSegs.length;i++) dragon.tailSegs[i].rotation.y=Math.sin(T.flap*1.25 - i*0.6)*0.18;  // 尾がしなる
+  dragon.headG.rotation.x=Math.sin(T.flap*0.7)*0.07;
+}
+let blasts=[];
+/* ===== 雷雨：稲光・落雷 ===== */
+const bolts=[]; let skyFlash=0;
+let stormFlashT=rand(1,3), stormStrikeT=1.2;
+function lightningFlash(a){ skyFlash=Math.max(skyFlash,a); }
+function makeBolt(x,z,yTop,yBot,jag,col){
+  if(reduceMotion) return;
+  const segs=8; let cx=x,cy=yTop,cz=z;
+  for(let i=0;i<segs;i++){
+    const ny=yTop+(yBot-yTop)*((i+1)/segs);
+    const nx=x+rand(-jag,jag)*(1-i/segs)*0.7, nz=z+rand(-jag,jag)*(1-i/segs)*0.7;
+    const len=Math.hypot(nx-cx,ny-cy,nz-cz)||0.01;
+    const m=new THREE.Mesh(GEO.cyl,new THREE.MeshBasicMaterial({color:col||0xe9dcff,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false}));
+    m.position.set((cx+nx)/2,(cy+ny)/2,(cz+nz)/2); m.scale.set(0.22,len,0.22);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(nx-cx,ny-cy,nz-cz).normalize());
+    scene.add(m); bolts.push({mesh:m,life:0.34,max:0.34}); cx=nx;cy=ny;cz=nz;
+  }
+}
+function skyBolt(){ makeBolt(rand(-30,30),rand(-30,30),46,rand(16,22),3.2); }    // 遠景の稲妻（無害）
+function strikeFx(x,z){
+  makeBolt(x,z,46,1.2,2.4);                                                       // 着弾する稲妻
+  if(!reduceMotion){
+    for(let i=0;i<26;i++){
+      const m=new THREE.Mesh(GEO.particle,new THREE.MeshBasicMaterial({color:i<10?0xffffff:0xc99bff,transparent:true,opacity:0.95,depthWrite:false,blending:THREE.AdditiveBlending}));
+      m.position.set(x+rand(-.5,.5),rand(.3,2.2),z+rand(-.5,.5)); m.scale.setScalar(rand(0.4,0.9));
+      const a=Math.random()*Math.PI*2,sp=rand(4,12);
+      m.userData={vx:Math.cos(a)*sp,vy:rand(4,12),vz:Math.sin(a)*sp,life:rand(.3,.6),spin:rand(-9,9)};
+      scene.add(m); particles.push(m);
+    }
+  }
+}
+function lightningKill(v){
+  if(!v.alive) return;
+  v.alive=false; v.rank=stations.filter(s=>s.alive).length+1; placements.push(v);
+  poof(v.x,v.z,v.colorHex); disposeChar(v);
+  logs.unshift({k:'⚡',v:v.short,hue:v.hue}); if(logs.length>40)logs.pop();
+  if(v.skin==='creeper' && !v.exploded) creeperExplode(v);                        // クリーパーは誘爆
+}
+function updateBolts(dt){
+  if(skyFlash>0){ skyFlash=Math.max(0,skyFlash-dt*3.2); if(flashEl) flashEl.style.opacity=skyFlash.toFixed(3); }
+  for(let i=bolts.length-1;i>=0;i--){ const b=bolts[i]; b.life-=dt; b.mesh.material.opacity=Math.max(0,b.life/b.max);
+    if(b.life<=0){ scene.remove(b.mesh); b.mesh.material.dispose(); bolts.splice(i,1); } }
+}
+function updateStorm(dt){
+  if(currentStage!=='storm') return;
+  stormFlashT-=dt;
+  if(stormFlashT<=0){ stormFlashT=rand(1.3,4.0); lightningFlash(rand(0.3,0.62)); if(Math.random()<0.6) skyBolt(); }
+  if(!running) return;
+  const alive=stations.filter(s=>s.alive);
+  if(alive.length>2){                                                             // 1対1になったら落雷は止む
+    stormStrikeT-=dt;
+    if(stormStrikeT<=0){
+      stormStrikeT=rand(1.0,1.5);
+      if(Math.random()<0.05){                                                     // 約1/20で1体に落雷＝即死
+        const v=alive[Math.floor(Math.random()*alive.length)];
+        if(v){ lightningFlash(0.9); strikeFx(v.x,v.z); lightningKill(v); }
+      }
+    }
+  }
+}
+function spawnEmber(x,y,z){
+  if(particles.length>400) return;
+  const c=Math.random()<0.5?0xff7a1a:0xffd23a;
+  const m=new THREE.Mesh(GEO.particle,new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:0.95,depthWrite:false,blending:THREE.AdditiveBlending}));
+  m.position.set(x+rand(-.35,.35),y+rand(-.2,.5),z+rand(-.35,.35)); m.scale.setScalar(rand(0.22,0.5));
+  m.userData={vx:rand(-1.4,1.4),vy:rand(3,6.5),vz:rand(-1.4,1.4),life:rand(.4,.85),spin:rand(-6,6)};
+  scene.add(m); particles.push(m);
+}
+function explodeFx(x,z,R){
+  // --- 火花・破片（多数・上方向にも噴き上げ）---
+  const pal=[0xff7a1a,0xffd23a,0xff3a23,0xffa83a,0xd0d0d0,0x3a3a3a,0x4fae3f];
+  const n=reduceMotion?34:110;
+  for(let i=0;i<n;i++){
+    if(particles.length>420) break;
+    const c=pal[(Math.random()*pal.length)|0];
+    const fire=(c!==0xd0d0d0&&c!==0x3a3a3a&&c!==0x4fae3f);
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:c,emissive:fire?0x451600:0x000000}));
+    const jet=i<n*0.45;                                   // 半分弱は火柱の根本として真上へ
+    m.position.set(x+rand(-.8,.8),rand(1.2,3.6),z+rand(-.8,.8)); m.scale.setScalar(rand(0.7,2.1));
+    const a=Math.random()*Math.PI*2, sp=jet?rand(1.5,6):rand(9,26), up=jet?rand(16,34):rand(3,13);
+    m.userData={vx:Math.cos(a)*sp,vy:up,vz:Math.sin(a)*sp,life:rand(.6,1.4),spin:rand(-14,14)};
+    scene.add(m); particles.push(m);
+  }
+  if(reduceMotion) return;
+  // --- 火柱＋キノコ雲（メッシュをアニメーション）---
+  const grp=new THREE.Group(); grp.position.set(x,0,z); scene.add(grp);
+  const mats=[];
+  const fireM=(col,op)=>{const m=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,blending:THREE.AdditiveBlending});mats.push(m);return m;};
+  const smokeM=col=>{const m=new THREE.MeshLambertMaterial({color:col,transparent:true,opacity:0,depthWrite:false});mats.push(m);return m;};
+  const mk=(geo,mat,y)=>{const me=new THREE.Mesh(geo,mat);me.position.y=y||0;grp.add(me);return me;};
+  const sw=mk(GEO.blast,fireM(0xffc24a,0.75),1.4);        // 地表フラッシュ衝撃波
+  const pillar=mk(GEO.cyl,fireM(0xff5a14,0.95),0);        // 火柱
+  const core=mk(GEO.cyl,fireM(0xffe89a,0.95),0);          // 芯（高温・明るい）
+  const stem=mk(GEO.cyl,smokeM(0x6e6e6e),0);              // キノコの茎
+  const capMat=smokeM(0x868686);                          // キノコの傘
+  const capOff=[[0,0,0],[0.82,-0.04,0],[-0.82,-0.04,0],[0,-0.04,0.82],[0,-0.04,-0.82],[0.55,0.2,0.55],[-0.55,0.2,-0.55],[0.55,0.14,-0.55],[-0.55,0.14,0.55]];
+  const caps=capOff.map(o=>{const m=new THREE.Mesh(GEO.blast,capMat);m.userData.off=o;grp.add(m);return m;});
+  blasts.push({grp,mats,sw,pillar,core,stem,capMat,caps,R,t:0,dur:3.0});
+}
+function updateBlasts(dt){
+  const ease=p=>{p=Math.min(1,Math.max(0,p));return 1-(1-p)*(1-p);};   // easeOut
+  for(let i=blasts.length-1;i>=0;i--){
+    const b=blasts[i]; b.t+=dt; const tn=b.t/b.dur, R=b.R;
+    if(tn>=1){ scene.remove(b.grp); b.mats.forEach(m=>m.dispose()); blasts.splice(i,1); continue; }
+    // 衝撃波（一瞬で膨らんで消える）
+    { const p=Math.min(1,tn/0.16); b.sw.scale.setScalar(0.6+(R*1.5-0.6)*ease(p)); b.sw.material.opacity=0.75*(1-p); b.sw.visible=p<1; }
+    // 火柱（一気に立ち上がり→燃え尽きる）
+    { const grow=Math.min(1,tn/0.14), fade=Math.min(1,Math.max(0,(tn-0.14)/0.46));
+      const H=R*2.6*ease(grow), rad=R*0.52*(1-0.25*fade);
+      b.pillar.scale.set(rad,Math.max(0.001,H),rad); b.pillar.position.y=H/2; b.pillar.material.opacity=0.95*(1-fade); b.pillar.visible=fade<1;
+      const Hc=H*1.08, rc=rad*0.5;
+      b.core.scale.set(rc,Math.max(0.001,Hc),rc); b.core.position.y=Hc/2; b.core.material.opacity=0.95*(1-fade); b.core.visible=fade<1; }
+    // キノコ雲（茎＋傘がせり上がって膨らみ、ゆっくり消える）
+    { const rise=ease(Math.min(1,tn/0.62));
+      const capY=3.5+(R*2.7-3.5)*rise;
+      const capR=0.6+(R*1.05-0.6)*ease(Math.min(1,(tn-0.06)/0.6));
+      const stemR=R*(0.16+0.07*rise);
+      const stemOp = tn<0.72 ? Math.min(1,tn/0.18)*0.55 : Math.max(0,0.55*(1-(tn-0.72)/0.28));
+      b.stem.scale.set(stemR,Math.max(0.001,capY),stemR); b.stem.position.y=capY/2; b.stem.material.opacity=stemOp;
+      const capOp = tn<0.68 ? Math.min(1,(tn-0.05)/0.2)*0.78 : Math.max(0,0.78*(1-(tn-0.68)/0.32));
+      b.capMat.opacity=capOp;
+      const warm=Math.max(0,1-tn/0.42); b.capMat.emissive.setRGB(0.55*warm,0.2*warm,0.0);   // 序盤は赤熱→冷えて灰
+      for(const m of b.caps){const o=m.userData.off; m.position.set(o[0]*capR,capY+o[1]*capR,o[2]*capR); m.scale.setScalar(capR*0.64);}
+    }
+  }
+}
+function updateParticles(dt){
+  for(let i=particles.length-1;i>=0;i--){
+    const m=particles[i],u=m.userData;
+    u.vy-=22*dt; m.position.x+=u.vx*dt; m.position.y+=u.vy*dt; m.position.z+=u.vz*dt;
+    m.rotation.x+=u.spin*dt; m.rotation.y+=u.spin*dt;
+    if(m.position.y<0.2){m.position.y=0.2;u.vy*=-0.4;u.vx*=0.6;u.vz*=0.6;}
+    u.life-=dt; m.scale.setScalar(0.25+0.75*clamp(u.life*2,0,1));
+    if(u.life<=0){scene.remove(m);m.material.dispose();particles.splice(i,1);}
+  }
+}
+function slashBurst(x,z,yaw,colorHex){
+  if(reduceMotion) return;
+  const fx=Math.sin(yaw),fz=Math.cos(yaw);
+  for(let i=0;i<16;i++){
+    if(particles.length>250) break;
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:i<8?0xffffff:colorHex,emissive:0x555555}));
+    const side=(i/16-0.5);
+    m.position.set(x+fx*1.6+(-fz)*side*3.2, rand(1.6,3.6), z+fz*1.6+(fx)*side*3.2);
+    m.scale.setScalar(rand(0.7,1.3));
+    m.userData={vx:fx*rand(5,11)+rand(-3,3),vy:rand(1,5),vz:fz*rand(5,11)+rand(-3,3),life:rand(.3,.6),spin:rand(-9,9)};
+    scene.add(m); particles.push(m);
+  }
+}
+let floaters3d=[];
+function popText(x,y,z){
+  if(floaters3d.length>14) return;
+  const mat=new THREE.SpriteMaterial({map:HISSATSU_TEX,transparent:true,depthWrite:false,depthTest:false});
+  const s=new THREE.Sprite(mat); s.scale.set(5.2,1.6,1); s.position.set(x,y,z); s.renderOrder=6;
+  scene.add(s); floaters3d.push({s,life:1.1});
+}
+function updateFloaters(dt){
+  for(let i=floaters3d.length-1;i>=0;i--){
+    const f=floaters3d[i]; f.life-=dt; f.s.position.y+=dt*2.4;
+    f.s.material.opacity=clamp(f.life,0,1);
+    if(f.life<=0){scene.remove(f.s);f.s.material.dispose();floaters3d.splice(i,1);}
+  }
+}
+function clearFloaters3d(){ floaters3d.forEach(f=>{scene.remove(f.s);f.s.material.dispose();}); floaters3d=[]; }
+
+/* ===== 戦闘 ===== */
+function pushLog(k,v){logs.unshift({k:k.short,v:v.short,hue:k.hue});if(logs.length>40)logs.pop();}
+function hit(at,df,nx,nz){
+  if(df.shield && Math.random()<BLOCK_CHANCE){
+    // 盾でブロック：ダメージ0・発光なし・攻守とも少し後退
+    at.cd=HIT_CD*at.cdMul; at.punch=PUNCH_T;
+    df.vx+=nx*BLOCK_KNOCK; df.vz+=nz*BLOCK_KNOCK;   // 防御側は後ろへ
+    at.vx-=nx*BLOCK_KNOCK; at.vz-=nz*BLOCK_KNOCK;   // 攻撃側も弾かれる
+    df.energy=Math.min(1,df.energy+0.05);
+    blockFx((at.x+df.x)/2,(at.z+df.z)/2);
+    return;
+  }
+  const dmg=at.atk*0.16*dmgMul*at.atkMul*rand(0.8,1.2)*df.defMul;
+  df.hp-=dmg; at.cd=HIT_CD*at.cdMul; at.punch=PUNCH_T; df.flash=FLASH_T;
+  at.energy=Math.min(1,at.energy+0.10); df.energy=Math.min(1,df.energy+0.06);
+  const k=KNOCK_BASE+at.atk*0.05;
+  df.vx+=nx*k; df.vz+=nz*k;
+  spark((at.x+df.x)/2,(at.z+df.z)/2);
+  if(df.hp<=0&&df.alive) kill(at,df);
+}
+function startSpecial(s){
+  if(s.weapon==='spear'){ s.specialMax=SPEAR_DUR; s.impactT=SPEAR_IMPACT; s.windT=SPEAR_IMPACT; }
+  else if(s.weapon==='axe'){ s.specialMax=AXE_DUR; s.impactT=AXE_IMPACT; s.windT=AXE_WIND; }
+  else { s.specialMax=SWORD_DUR; s.impactT=SWORD_IMPACT; s.windT=SWORD_WIND; }   // 剣：速い振り下ろし
+  s.specialT=s.specialMax; s.specialHit=false; s.energy=0;
+}
+function doSpecialImpact(s){
+  const fx=Math.sin(s.yaw),fz=Math.cos(s.yaw);
+  s.vx+=fx*7; s.vz+=fz*7;                                  // 踏み込み
+  popText(s.x, BODY_H*(s.rad/BASE_RAD)+2.3, s.z);
+  slashBurst(s.x,s.z,s.yaw,s.colorHex);
+  const reach=s.rad+SPECIAL_REACH+(s.weapon==='spear'?s.reach:AURA_BONUS);
+  for(const o of stations){
+    if(o===s||!o.alive) continue;
+    const dx=o.x-s.x,dz=o.z-s.z,d=Math.hypot(dx,dz)||0.001;
+    if(d < reach+o.rad){
+      const nx=dx/d,nz=dz/d;
+      if(o.shield && Math.random()<BLOCK_CHANCE){
+        // 盾でブロック：ダメージ0・発光なし・攻守とも後退
+        o.vx+=nx*BLOCK_KNOCK; o.vz+=nz*BLOCK_KNOCK;
+        s.vx-=nx*BLOCK_KNOCK; s.vz-=nz*BLOCK_KNOCK;
+        blockFx((s.x+o.x)/2,(s.z+o.z)/2);
+      } else {
+        o.hp-=s.atk*0.16*dmgMul*s.atkMul*SPECIAL_MULT*rand(0.9,1.1)*o.defMul;
+        o.flash=FLASH_T;
+        const k=SPECIAL_KNOCK+s.atk*0.12;
+        o.vx+=nx*k; o.vz+=nz*k;
+        poof(o.x,o.z,o.colorHex);
+        if(o.hp<=0&&o.alive) kill(s,o);
+      }
+    }
+  }
+}
+function kill(killer,victim){
+  victim.alive=false;
+  victim.rank=stations.filter(s=>s.alive).length+1;
+  placements.push(victim);
+  poof(victim.x,victim.z,victim.colorHex);
+  disposeChar(victim);
+  pushLog(killer,victim);
+  if(killer.alive){
+    killer.ko++;
+    killer.maxHp+=KILL_MAXHP;
+    killer.hp=Math.min(killer.maxHp,killer.hp+killer.maxHp*KILL_HEAL);
+    killer.atk=Math.min(ATK_CAP,killer.atk+KILL_ATK);
+    killer.rad=Math.min(RAD_CAP,killer.rad+KILL_RAD);
+  }
+  if(victim.skin==='creeper' && !victim.exploded) creeperExplode(victim);   // 死亡時に大爆発（誘爆あり）
+}
+function creeperExplode(s){
+  s.exploded=true;
+  const R=7.6 + s.rad;                         // 大規模な爆発半径
+  explodeFx(s.x, s.z, R);
+  for(const o of stations){
+    if(!o.alive || o===s) continue;
+    const dx=o.x-s.x, dz=o.z-s.z, d=Math.hypot(dx,dz)||0.001;
+    if(d < R+o.rad){
+      const f=1-d/(R+o.rad);                   // 中心ほど大きい(0..1)
+      const nx=dx/d, nz=dz/d, k=5+18*f;
+      o.vx+=nx*k; o.vz+=nz*k;                   // 強ノックバック
+      o.hp-=(18+44*f); o.flash=FLASH_T;          // 大ダメージ
+      if(o.hp<=0 && o.alive) kill(s,o);         // クリーパー同士なら誘爆
+    }
+  }
+}
+
+/* ===== 物理ステップ ===== */
+function step(dt){
+  const A=stations;
+  const duel = A.length===2;     // 一騎打ち
+  for(const s of A){
+    if(!s.alive) continue;
+    s.hold=false;
+    s.energy=Math.min(1, s.energy + ENERGY_RATE*dt);
+    // 最寄りの敵（＝向くべき相手）
+    let nx=0,nz=0,nd=Infinity,near=null;
+    for(const o of A){ if(o===s||!o.alive)continue;
+      const dx=o.x-s.x,dz=o.z-s.z,d2=dx*dx+dz*dz; if(d2<nd){nd=d2;nx=dx;nz=dz;near=o;} }
+    if(near){ s.tgx=near.x; s.tgz=near.z; s.hasT=true; }
+
+    // 逃走判定：体力が低く、相手がかなり格上で近い場合
+    let fleeCond=false;
+    if(near && s.specialT<=0){
+      const hpFrac=s.hp/s.maxHp;
+      if(hpFrac<FLEE_HP && near.atk > s.atk*FLEE_POWER && Math.sqrt(nd)<FLEE_NEAR) fleeCond=true;
+    }
+    if(!fleeCond && s.fleeState!=='none'){ s.fleeState='none'; }   // 危機を脱したら通常へ
+    s.fleeing=fleeCond;
+
+    if(s.specialT>0){
+      s.specialT-=dt;
+      if(!s.specialHit && s.specialT<=s.impactT){ s.specialHit=true; doSpecialImpact(s); }
+      const damp = s.specialT>s.impactT ? Math.max(0,1-7*dt) : Math.max(0,1-1.2*dt); // 判定前は踏ん張る
+      s.vx*=damp; s.vz*=damp;
+    } else if(fleeCond){
+      if(s.fleeState==='none'){ s.fleeState='run'; s.fleeDist=0; }
+      if(s.fleeState==='rest'){
+        // 息切れ：約10ブロック分動けない（追手が追いつく）
+        s.fleeTimer-=dt;
+        if(near){ s.tgx=near.x; s.tgz=near.z; }            // 立ち止まって相手を見る
+        const damp=Math.max(0,1-9*dt); s.vx*=damp; s.vz*=damp;
+        if(s.fleeTimer<=0){ s.fleeState='run'; s.fleeDist=0; }
+      } else {
+        // 逃走中：相手から離れる方向へ走る
+        if(nd<Infinity){const d=Math.sqrt(nd)||1, k=SEEK*FLEE_ACCEL*(s.spd||1); s.vx-=nx/d*k*dt; s.vz-=nz/d*k*dt;}
+        s.tgx=s.x-nx; s.tgz=s.z-nz;                        // 逃げる方向を向く
+        s.fleeDist += Math.hypot(s.vx,s.vz)*dt;
+        if(s.fleeDist>=FLEE_RUN_DIST){ s.fleeState='rest'; s.fleeTimer=FLEE_REST; }
+        const damp=Math.max(0,1-0.7*dt); s.vx*=damp; s.vz*=damp;
+      }
+    } else if(duel && near){
+      // 一騎打ち：間合いを取り、円を描いて隙を窺い → 踏み込んで斬りかかる
+      const dist=Math.sqrt(nd)||0.001, ux=nx/dist, uz=nz/dist;
+      s.tgx=near.x; s.tgz=near.z;                              // 相手を見据える
+      s.duelTimer-=dt;
+      if(s.duelTimer<=0){
+        if(s.duelPhase==='lunge'){ s.duelPhase='spacing'; s.duelTimer=rand(1.1,2.2); if(Math.random()<0.5)s.duelDir*=-1; }
+        else { s.duelPhase='lunge'; s.duelTimer=rand(0.45,0.8); }
+      }
+      const SP=SEEK*(s.spd||1);
+      if(s.duelPhase==='lunge'){
+        s.vx+=ux*SP*1.9*dt; s.vz+=uz*SP*1.9*dt;                // 踏み込み（この間は攻撃する）
+        const damp=Math.max(0,1-1.1*dt); s.vx*=damp; s.vz*=damp;
+      } else {
+        s.hold=true;                                           // 隙を窺う（通常攻撃は保留）
+        const ideal=s.rad+near.rad+Math.max(s.reach,near.reach)+2.6;
+        const radial=clamp((dist-ideal)*0.5,-1,1);             // 間合い維持（近すぎれば下がる）
+        const px=-uz*s.duelDir, pz=ux*s.duelDir;               // 相手を中心に旋回
+        s.vx+=(ux*radial + px*0.9)*SP*dt; s.vz+=(uz*radial + pz*0.9)*SP*dt;
+        const damp=Math.max(0,1-1.8*dt); s.vx*=damp; s.vz*=damp;
+      }
+      if(s.energy>=1 && dist < s.rad+near.rad+s.reach+1.7) startSpecial(s);  // 接近時は必殺
+    } else {
+      if(nd<Infinity){const d=Math.sqrt(nd)||1, k=SEEK*(s.spd||1); s.vx+=nx/d*k*dt; s.vz+=nz/d*k*dt;}
+      if(s.energy>=1 && near && Math.sqrt(nd) < s.rad+near.rad+s.reach+1.7) startSpecial(s); // 接近で必殺
+      const damp=Math.max(0,1-0.7*dt); s.vx*=damp; s.vz*=damp;
+    }
+
+    const sp=Math.hypot(s.vx,s.vz), mx=MAXSPEED*(s.spd||1); if(sp>mx){s.vx*=mx/sp;s.vz*=mx/sp;}
+    s.x+=s.vx*dt; s.z+=s.vz*dt;
+    const dist=Math.hypot(s.x,s.z)||0.01,m=ARENA_R-s.rad;
+    if(dist>m){const ux=s.x/dist,uz=s.z/dist; s.x=ux*m; s.z=uz*m;
+      const vn=s.vx*ux+s.vz*uz; if(vn>0){s.vx-=(1+WALL_REST)*vn*ux;s.vz-=(1+WALL_REST)*vn*uz;}}
+    if(s.cd>0)s.cd-=dt; if(s.flash>0)s.flash-=dt; if(s.punch>0)s.punch-=dt;
+  }
+  for(let i=0;i<A.length;i++){
+    const a=A[i]; if(!a.alive)continue;
+    for(let j=i+1;j<A.length;j++){
+      const b=A[j]; if(!b.alive)continue;
+      let dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||0.001,rr=a.rad+b.rad;
+      const nx=dx/d,nz=dz/d;
+      if(d<rr){ // 物理的な押し合い・反発
+        const ov=rr-d;
+        a.x-=nx*ov*0.5;a.z-=nz*ov*0.5;b.x+=nx*ov*0.5;b.z+=nz*ov*0.5;
+        const rvx=b.vx-a.vx,rvz=b.vz-a.vz,vn=rvx*nx+rvz*nz;
+        if(vn<0){const imp=-(1+REST)*vn*0.5;a.vx-=imp*nx;a.vz-=imp*nz;b.vx+=imp*nx;b.vz+=imp*nz;}
+      }
+      // 通常攻撃（リーチ考慮・必殺中／逃走中は通常攻撃しない）
+      if(!a.fleeing && !a.hold && a.specialT<=0 && a.cd<=0 && d < a.rad+b.rad+a.reach) hit(a,b,nx,nz);
+      if(b.alive && !b.fleeing && !b.hold && b.specialT<=0 && b.cd<=0 && d < a.rad+b.rad+b.reach) hit(b,a,-nx,-nz);
+    }
+  }
+  if(stations.some(s=>!s.alive)) stations=stations.filter(s=>s.alive);
+  if(stations.length<=1){
+    finished=true; running=false;
+    winner=stations[0]||placements[placements.length-1]||null;
+    onFinish();
+  }
+}
+
+/* ===== 3D 反映 ===== */
+function lerpAngle(a,b,t){let d=((b-a+Math.PI)%(Math.PI*2))-Math.PI;return a+d*t;}
+function visualSync(dtA){
+  for(const s of stations){
+    const r=s.refs; if(!r) continue;
+    r.root.position.set(s.x,0,s.z);
+    const sc=s.rad/BASE_RAD; r.body.scale.setScalar(sc);
+    const posing = s.victory && performance.now()>=s.victoryStart;
+    if(posing){
+      // 勝利ポーズ（lookAround / jump / skyThrust）
+      const vt=(performance.now()-(s.victoryStart||performance.now()))/1000;
+      let by=s.yaw, bx=0, rootY=0, headX=0, LA=-2.5, RA=-2.5, LAZ=-0.5, RAZ=0.5, llX=0.12, rlX=-0.12;
+      if(s.victory==='lookAround'){
+        by=s.yaw+Math.sin(vt*1.1)*0.85;                 // 両手を上げて周りを見渡す
+        rootY=Math.abs(Math.sin(vt*2.4))*0.14;
+      } else if(s.victory==='jump'){
+        const hop=Math.abs(Math.sin(vt*3.2));
+        rootY=hop*1.7; llX=hop*0.7; rlX=hop*0.7;         // 両手を挙げてジャンプ
+        LA=-2.7-0.25*hop; RA=-2.7-0.25*hop;
+      } else {
+        bx=-0.22; headX=-0.55;                            // 真上を向いて武器を空へ突き出す
+        RA=-2.1; RAZ=0.0; LA=-2.1; LAZ=-0.35;
+      }
+      r.root.position.y=rootY*sc; r.body.position.y=0;
+      r.body.rotation.set(bx,by,0);
+      if(r.head) r.head.rotation.x=headX;
+      r.la.rotation.set(LA,0,LAZ); r.ra.rotation.set(RA,0,RAZ);
+      r.ll.rotation.x=llX; r.rl.rotation.x=rlX;
+      if(r.weaponGroup)r.weaponGroup.position.z=0.06;
+    } else {
+    // 疲労（息切れ）：肩で息をする上下動＋汗
+    const winded=(s.fleeState==='rest');
+    r.body.position.y = winded ? Math.abs(Math.sin(performance.now()/260))*0.16*sc : 0;
+    if(winded){ s.sweatAcc=(s.sweatAcc||0)+dtA; while(s.sweatAcc>0.18){ s.sweatAcc-=0.18; sweatFx(s.x,(BODY_H-0.4)*sc,s.z); } }
+    else s.sweatAcc=0;
+    const sp=Math.hypot(s.vx,s.vz);
+    if(currentStage==='river' && sp>1.8 && dtA>0){    // 川を歩くたびに水しぶき
+      s.splashAcc=(s.splashAcc||0)+sp*dtA;
+      if(s.splashAcc>2.0){ s.splashAcc=0; splashFx(s.x,s.z); }
+    }
+    // 身体の正面（+Z）を最寄りの敵へ向ける
+    if(s.hasT){
+      const dx=s.tgx-s.x, dz=s.tgz-s.z;
+      if(dx*dx+dz*dz>0.0004){
+        const want=Math.atan2(dx,dz);
+        s.yaw=lerpAngle(s.yaw,want,Math.min(1,dtA*16+0.12));
+      }
+    }
+    r.body.rotation.y=s.yaw;
+    // 歩行
+    if(dtA>0) s.walk+=sp*dtA*0.9;
+    const amp=Math.min(0.8,sp*0.045+0.12);
+    const sw=Math.sin(s.walk)*amp;
+    r.ll.rotation.x=sw; r.rl.rotation.x=-sw;
+    const isSpear = s.weapon==='spear';
+    // 右腕：必殺（槍=両手突き / 剣・斧=振り下ろし） ＞ パンチ ＞ 歩行
+    let armX, wz=0.06, raZ=0, laX, laZ=0;     // wz=武器の前後位置（突き）, raZ/laZ=両手持ち時の内寄せ
+    if(s.specialT>0){
+      const dur=s.specialMax, imp=s.impactT;
+      if(isSpear){
+        // 突き：引き → 前へ突き出し → 戻す
+        if(s.specialT>imp){
+          const wp=(dur-s.specialT)/(dur-imp);
+          armX=-0.15; wz=0.06 - 0.55*clamp(wp,0,1);
+        }else{
+          const dp=(imp-s.specialT)/imp;
+          armX=-0.15; wz = dp<0.5 ? (-0.49+2.1*(dp/0.5)) : (1.61-1.55*((dp-0.5)/0.5));
+        }
+      }else{
+        // 剣・斧：振り上げ(正面水平→真上90°) → 振り下ろし(真上→前方下)。判定は振り下ろし途中。
+        const HALFPI=Math.PI/2;
+        if(s.specialT>s.windT){
+          const wp=(dur-s.specialT)/(dur-s.windT);                      // 0→1 振り上げ
+          armX = -HALFPI*(1+Math.pow(clamp(wp,0,1),0.8));               // -π/2(正面水平) → -π(真上)
+        }else{
+          const dp=(s.windT-s.specialT)/s.windT;                        // 0→1 振り下ろし
+          armX = -Math.PI + (Math.PI-0.1)*clamp(dp,0,1);                // 真上 → 前方下(-0.1)
+        }
+      }
+    } else if(s.punch>0){
+      const p=Math.sin((1-s.punch/PUNCH_T)*Math.PI);
+      if(isSpear){ armX=-0.15; wz=0.06+0.7*p; }
+      else { armX = -p*1.7 + sw*0.2; }
+    } else {
+      armX = isSpear ? (-0.15 + sw*0.12) : (sw*0.8);
+    }
+    // 左腕：槍は両手持ち（左手も前へ・内側に寄せて柄を握る）／盾は構え／その他はスイング
+    if(isSpear){ laX = armX; laZ = 0.5; raZ = -0.12; }
+    else if(s.shield){ laX = -0.6 + sw*0.25; }
+    else { laX = -sw*0.8; }
+    r.ra.rotation.x=armX; r.ra.rotation.z=raZ;
+    r.la.rotation.x=laX;  r.la.rotation.z=laZ;
+    if(r.weaponGroup) r.weaponGroup.position.z=wz;
+    }
+    // ボディ：被弾フラッシュ
+    const e=s.flash>0?(s.flash/FLASH_T)*0.9:0;
+    for(const m of r.mats) m.emissive.setRGB(e,e,e);
+    // 刃：必殺中はライトセーバーのように発光、チャージ満タンで微発光
+    let bi=0;
+    if(s.specialT>0) bi=1.5;
+    else if(s.energy>=1) bi=0.4+0.22*Math.sin(performance.now()/110);
+    if(posing) bi=1.3;
+    if(r.bladeMats) for(const m of r.bladeMats){
+      m.emissive.copy(s.saber);
+      m.emissiveIntensity=bi;
+      m.color.copy(bi>0.9 ? s.saber : C_STEEL_COL);
+    }
+    // オーラ（剣・斧の必殺）：リーチ延長を示す発光オーラ
+    if(r.auraMesh){
+      const on = s.specialT>0;
+      r.auraMesh.visible=on;
+      if(on){
+        r.auraMat.color.copy(s.saber);
+        r.auraMat.emissive.copy(s.saber);
+        r.auraMat.emissiveIntensity=1.0;
+        r.auraMat.opacity=0.26+0.12*Math.sin(performance.now()/70);
+      }
+    }
+    // ファイアナイト：炎の揺らめき＋火の粉
+    if(r.flames){
+      const t=performance.now()/1000;
+      for(const f of r.flames){
+        const fl=0.75+0.45*Math.sin(t*9+f.ph)+0.12*Math.random();
+        f.mesh.scale.set(0.85+0.18*Math.sin(t*7+f.ph), Math.max(0.3,fl), 0.85+0.18*Math.cos(t*8+f.ph));
+        f.mesh.position.x=f.bx+0.06*Math.sin(t*11+f.ph);
+        f.mesh.position.z=f.bz+0.06*Math.cos(t*10+f.ph);
+        f.mat.color.setHSL(0.055+0.045*(0.5+0.5*Math.sin(t*13+f.ph)),1,0.55); // 橙〜黄でゆらぐ
+        f.mat.opacity=0.8+0.18*Math.sin(t*16+f.ph);
+      }
+      s.emberAcc=(s.emberAcc||0)+dtA;
+      while(s.emberAcc>0.07){ s.emberAcc-=0.07; spawnEmber(s.x, (BODY_H-0.2)*sc, s.z); }
+    }
+    // HUD
+    r.hud.position.y=BODY_H*sc+0.7;
+    const pct=clamp(s.hp/s.maxHp,0,1);
+    r.hpFill.scale.x=BAR_W*pct;
+    r.hpFill.position.x=-BAR_W*(1-pct)/2;
+    r.hpFill.material.color.set(hpHex(pct));
+    const en=clamp(s.energy,0,1);
+    r.enFill.scale.x=BAR_W*en;
+    r.enFill.position.x=-BAR_W*(1-en)/2;
+    r.enFill.material.color.set(en>=1?'#ffcf3a':'#49d6e0');
+  }
+}
+
+/* ===== カメラ（自作オービット） ===== */
+let theta=0.7, phi=0.95, radius=58, autoRot=true;
+let duelRadius=58, duelPhi=0.95;
+const camTarget=new THREE.Vector3(0,3,0);
+const pointers=new Map(); let pinchLast=null;
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});});
+canvas.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  const p=pointers.get(e.pointerId);
+  if(pointers.size===1){theta-=(e.clientX-p.x)*0.005; phi=clamp(phi-(e.clientY-p.y)*0.005,0.2,1.45);}
+  p.x=e.clientX;p.y=e.clientY;
+  if(pointers.size===2){const v=[...pointers.values()];const d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);
+    if(pinchLast)radius=clamp(radius*(pinchLast/d),24,110); pinchLast=d;}
+});
+function ptUp(e){pointers.delete(e.pointerId); if(pointers.size<2)pinchLast=null;}
+canvas.addEventListener('pointerup',ptUp); canvas.addEventListener('pointercancel',ptUp);
+canvas.addEventListener('wheel',e=>{e.preventDefault();radius=clamp(radius*(1+e.deltaY*0.001),24,110);},{passive:false});
+
+function updateCamera(dt){
+  // 勝利演出：勝者を下から見上げるヒーローショット
+  if(finished && winner && winner.refs && performance.now()>=(winner.victoryStart||0) && pointers.size===0){
+    camTarget.x+=(winner.x-camTarget.x)*Math.min(1,dt*3);
+    camTarget.z+=(winner.z-camTarget.z)*Math.min(1,dt*3);
+    camTarget.y+=(5.2-camTarget.y)*Math.min(1,dt*3);            // 上半身〜掲げた武器あたりを狙う
+    duelRadius+=(17-duelRadius)*Math.min(1,dt*2);
+    duelPhi+=(1.78-duelPhi)*Math.min(1,dt*2);                   // 低い位置から見上げる
+    theta+=dt*0.16;                                             // ゆっくり周回
+    const sp=Math.sin(duelPhi);
+    camera.position.set(camTarget.x+duelRadius*sp*Math.sin(theta), Math.max(1.3,camTarget.y+duelRadius*Math.cos(duelPhi)), camTarget.z+duelRadius*sp*Math.cos(theta));
+    camera.lookAt(camTarget.x,camTarget.y,camTarget.z);
+    return;
+  }
+  const duelCam = running && !finished && stations.length===2 && pointers.size===0; // 手動操作中は通常カメラ
+  // ターゲット（生存駅の重心＝一騎打ちでは2体の中点）
+  let cx=camTarget.x,cz=camTarget.z,cy=3;
+  if(stations.length){
+    let sx=0,sz=0; for(const s of stations){sx+=s.x;sz+=s.z;} cx=sx/stations.length; cz=sz/stations.length;
+  }
+  if(duelCam) cy=3.4;
+  const k=Math.min(1,dt*(duelCam?3:2));
+  camTarget.x+=(cx-camTarget.x)*k; camTarget.z+=(cz-camTarget.z)*k;
+  camTarget.y+=(cy-camTarget.y)*Math.min(1,dt*2);
+  let useR, useP;
+  if(duelCam){
+    const a=stations[0],b=stations[1], sep=Math.hypot(a.x-b.x,a.z-b.z);
+    const tR=clamp(sep*1.5+17,24,44), tP=1.16;                 // 近めの画＋低めのアングル
+    duelRadius+=(tR-duelRadius)*Math.min(1,dt*1.6);
+    duelPhi+=(tP-duelPhi)*Math.min(1,dt*1.6);
+    useR=duelRadius; useP=duelPhi;
+    theta+=dt*0.13;                                            // ゆっくり旋回でドラマティックに
+  } else {
+    duelRadius=radius; duelPhi=phi; useR=radius; useP=phi;
+    if(autoRot && pointers.size===0 && running) theta+=dt*0.18;
+  }
+  const sp=Math.sin(useP);
+  let px=camTarget.x+useR*sp*Math.sin(theta);
+  let py=camTarget.y+useR*Math.cos(useP);
+  let pz=camTarget.z+useR*sp*Math.cos(theta);
+  camera.position.set(px,Math.max(3,py),pz);
+  camera.lookAt(camTarget);
+}
+
+/* ===== DOM ===== */
+const $=id=>document.getElementById(id);
+const btnStart=$('btnStart'),btnReset=$('btnReset'),btnConfig=$('btnConfig');
+const speedEl=$('speed'),speedVal=$('speedVal'),dmgEl=$('damage'),dmgVal=$('damageVal');
+const autoRotEl=$('autoRot'),shadowTog=$('shadowTog'),stageSel=$('stageSel');
+const remainEl=$('remain'),aliveListEl=$('aliveList'),fallenListEl=$('fallenList'),logEl=$('log');
+const overlay=$('overlay'),winName=$('winName'),winFull=$('winFull'),winKo=$('winKo'),winAtk=$('winAtk');
+const flashEl=$('flash');
+const btnAgain=$('btnAgain'),btnConfig2=$('btnConfig2');
+const modal=$('modal'),backdrop=$('backdrop'),grid=$('grid');
+const btnDefault=$('btnDefault'),btnRandom=$('btnRandom'),btnClose=$('btnClose');
+
+let refreshAcc=0;
+function refresh(force){
+  remainEl.textContent=`${stations.length} / 30`;
+  const sorted=[...stations].sort((a,b)=>(b.hp/b.maxHp)-(a.hp/a.maxHp)||b.atk-a.atk);
+  aliveListEl.innerHTML=sorted.map(s=>{
+    const pct=clamp(s.hp/s.maxHp,0,1);
+    const tag=`${s.skin==='fireknight'?'🔥':''}${s.wtag||''}${s.shield?'盾':''}${s.fleeState==='run'?' 💨':s.fleeState==='rest'?' 😵':(s.energy>=1?' ⚡':'')}`;
+    return `<div class="frow"><span class="swatch" style="background:hsl(${s.hue},70%,55%)"></span>
+      <span class="fname">${s.name}</span>
+      <span class="hpbar"><span class="hpfill" style="width:${(pct*100).toFixed(0)}%;background:${hpVar(pct)}"></span></span>
+      <span class="fmeta">${tag} ⚔${Math.round(s.atk)}${s.ko?'·'+s.ko+'KO':''}</span></div>`;
+  }).join('')||'<div class="empty">—</div>';
+
+  if(logs.length){
+    logEl.innerHTML=logs.map((l,i)=>`<div class="logline ${i>6?'faint':''}">
+      <span class="swatch" style="background:hsl(${l.hue},70%,55%)"></span>
+      <span class="k" style="color:hsl(${l.hue},75%,68%)">${l.k}</span>
+      <span class="v">が ${l.v} を撃破</span></div>`).join('');
+  }else if(force){
+    logEl.innerHTML=running?'<div class="empty">交戦開始を待っています…</div>':'<div class="empty">「開始」で観戦スタート</div>';
+  }
+
+  if(placements.length){
+    fallenListEl.innerHTML=[...placements].reverse().map(s=>`<div class="frow">
+      <span class="rankbadge">${s.rank}位</span>
+      <span class="swatch" style="background:hsl(${s.hue},70%,55%)"></span>
+      <span class="fname">${s.name}</span>
+      <span class="fmeta">${s.ko?s.ko+'KO':''}</span></div>`).join('');
+  }else if(force){
+    fallenListEl.innerHTML='<div class="empty">まだ全駅が生存中</div>';
+  }
+}
+
+function onFinish(){
+  btnStart.textContent='▶ 開始';
+  refresh(true);
+  if(winner){winName.textContent=winner.name;
+    winFull.textContent=`${winner.wtag||''}${winner.shield?'＋盾':''}`;
+    winKo.textContent=winner.ko;winAtk.textContent=Math.round(winner.atk);
+    winner.victory=['lookAround','jump','skyThrust'][Math.floor(Math.random()*3)];
+    winner.victoryStart=performance.now()+1000;}   // 撃破から約1秒後にポーズ開始
+  else{winName.textContent='引き分け';winFull.textContent='';winKo.textContent='0';winAtk.textContent='0';}
+  setTimeout(()=>overlay.classList.add('show'),reduceMotion?0:600);
+}
+
+function reset(autostart){
+  pickStage();
+  dragonSt.active=false; dragon.group.visible=false; dragonSt.next=rand(8,16);
+  for(const b of bolts){ scene.remove(b.mesh); b.mesh.material.dispose(); } bolts.length=0;
+  skyFlash=0; if(flashEl) flashEl.style.opacity='0'; stormFlashT=rand(1,3); stormStrikeT=1.2;
+  spawn();
+  started=!!autostart; running=!!autostart;
+  overlay.classList.remove('show');
+  btnStart.textContent=running?'⏸ 一時停止':'▶ 開始';
+  logEl.innerHTML=running?'':'<div class="empty">「開始」で観戦スタート</div>';
+  refresh(true);
+}
+
+/* ===== ループ（rAFを先頭で予約 → 一時的な例外でも継続。例外は画面に表示） ===== */
+let last=performance.now(), crashed=false;
+function loop(now){
+  requestAnimationFrame(loop);
+  try{
+    resizeIfNeeded();
+    let rdt=(now-last)/1000; last=now; if(rdt>0.05)rdt=0.05;
+    let dtA=0;
+    if(running&&!finished){
+      const sdt=rdt*speed; dtA=sdt;
+      const steps=Math.min(6,Math.max(1,Math.ceil(sdt/0.016))),h=sdt/steps;
+      for(let i=0;i<steps&&!finished;i++) step(h);
+      refreshAcc+=rdt; if(refreshAcc>0.12){refreshAcc=0;refresh(false);}
+    }
+    for(const c of clouds){c.position.x+=c.userData.spd*rdt; if(c.position.x>100)c.position.x=-100;}
+    visualSync(dtA);
+    updateParticles(rdt);
+    updateBlasts(rdt);
+    updateWeather(rdt);
+    updateDragon(rdt);
+    updateStorm(rdt);
+    updateBolts(rdt);
+    updateFloaters(rdt);
+    updateCamera(rdt);
+    renderer.render(scene,camera);
+  }catch(err){
+    if(!crashed){crashed=true; showError('描画エラー: '+((err&&err.message)?err.message:String(err)));}
+    if(window.console) console.error(err);
+  }
+}
+
+/* ===== 操作 ===== */
+btnStart.addEventListener('click',()=>{
+  if(finished){reset(true);return;}
+  if(!started){started=true;running=true;logEl.innerHTML='';}
+  else running=!running;
+  btnStart.textContent=running?'⏸ 一時停止':'▶ 再開';
+});
+btnReset.addEventListener('click',()=>reset(false));
+btnAgain.addEventListener('click',()=>reset(true));
+speedEl.addEventListener('input',e=>{speed=parseFloat(e.target.value);speedVal.textContent=speed.toFixed(2).replace(/0$/,'')+'×';});
+dmgEl.addEventListener('input',e=>{dmgMul=parseFloat(e.target.value);dmgVal.textContent=dmgMul.toFixed(1)+'×';});
+autoRotEl.addEventListener('change',e=>autoRot=e.target.checked);
+shadowTog.addEventListener('change',e=>{
+  renderer.shadowMap.enabled=e.target.checked; sun.castShadow=e.target.checked;
+  scene.traverse(o=>{if(o.isMesh&&o.material){o.material.needsUpdate=true;}});
+});
+stageSel.addEventListener('change',e=>{ stageMode=e.target.value; pickStage(); });
+
+/* 強さ設定モーダル */
+function buildGrid(){
+  grid.innerHTML=STATION_DATA.map((d,i)=>`<div class="grow">
+    <span class="swatch" style="background:hsl(${hueOf(i)},70%,55%)"></span>
+    <span class="nm">${d.name}</span>
+    <input type="range" min="1" max="150" step="1" value="${d.atk}" data-i="${i}">
+    <span class="num" id="num${i}">${d.atk}</span></div>`).join('');
+  grid.querySelectorAll('input[type=range]').forEach(inp=>inp.addEventListener('input',e=>{
+    const i=+e.target.dataset.i,v=+e.target.value; STATION_DATA[i].atk=v; $('num'+i).textContent=v;
+  }));
+}
+const openModal=()=>{buildGrid();modal.classList.add('show');modal.setAttribute('aria-hidden','false');};
+const closeModal=()=>{modal.classList.remove('show');modal.setAttribute('aria-hidden','true');};
+btnConfig.addEventListener('click',openModal);
+btnConfig2.addEventListener('click',()=>{overlay.classList.remove('show');openModal();});
+btnClose.addEventListener('click',closeModal);
+backdrop.addEventListener('click',closeModal);
+btnDefault.addEventListener('click',()=>{STATION_DATA.forEach((d,i)=>d.atk=DEFAULT_ATK[i]);buildGrid();});
+btnRandom.addEventListener('click',()=>{STATION_DATA.forEach(d=>d.atk=Math.round(rand(20,100)));buildGrid();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+
+/* リサイズ監視 */
+if(window.ResizeObserver) new ResizeObserver(resizeIfNeeded).observe(wrap);
+window.addEventListener('resize',resizeIfNeeded);
+
+/* 起動 */
+try{
+  resizeIfNeeded();
+  reset(false);
+  loadingEl.style.display='none';
+  requestAnimationFrame(loop);
+}catch(err){
+  showError('初期化エラー: '+((err&&err.message)?err.message:String(err)));
+  if(window.console) console.error(err);
+}
+})();
+</script>
+</body>
+</html>
