@@ -157,6 +157,7 @@
     </div>
     <label class="toggle"><input type="checkbox" id="autoRot" checked>自動回転</label>
     <label class="toggle"><input type="checkbox" id="shadowTog" checked>影</label>
+    <label class="toggle"><input type="checkbox" id="loopMode">🔁 繰り返し</label>
     <div class="slider" style="min-width:150px">
       <div class="row"><label for="stageSel">舞台</label></div>
       <select id="stageSel" class="sel">
@@ -628,6 +629,7 @@ const STAGES={
 };
 const STAGE_IDS=['day','night','snow','rain','desert','river','storm','canyon','runway'];
 let stageMode='random', currentStage='day', weather='none';
+let loopMode=false, loopForceStage=false, loopAt=0;   // 繰り返し実行モード
 
 function applyStage(id){
   const s=STAGES[id]||STAGES.day; currentStage=id;
@@ -643,7 +645,15 @@ function applyStage(id){
   weather=s.weather; snowGroup.visible=(weather==='snow'); rainGroup.visible=(weather==='rain');
   if(rainMat) rainMat.opacity=(id==='storm')?0.82:0.6;
 }
-function pickStage(){ currentStage=(stageMode==='random')?STAGE_IDS[Math.floor(Math.random()*STAGE_IDS.length)]:stageMode; applyStage(currentStage); }
+function pickStage(){
+  if(loopForceStage){                       // 繰り返し時は試合場だけ毎回ランダムに変える（前回と別のもの）
+    let id; do{ id=STAGE_IDS[Math.floor(Math.random()*STAGE_IDS.length)]; }while(STAGE_IDS.length>1 && id===currentStage);
+    currentStage=id;
+  } else {
+    currentStage=(stageMode==='random')?STAGE_IDS[Math.floor(Math.random()*STAGE_IDS.length)]:stageMode;
+  }
+  applyStage(currentStage);
+}
 function updateWeather(dt){
   if(weather==='snow'){
     for(const m of snowArr){ m.userData.ph+=dt*2.2; m.position.y-=m.userData.vy*dt; m.position.x+=Math.sin(m.userData.ph)*m.userData.drift*dt*4; if(m.position.y<0.1){m.position.y=44;m.position.x=rand(-44,44);m.position.z=rand(-44,44);} }
@@ -1858,6 +1868,7 @@ const btnStart=$('btnStart'),btnReset=$('btnReset'),btnConfig=$('btnConfig');
 const speedEl=$('speed'),speedVal=$('speedVal'),dmgEl=$('damage'),dmgVal=$('damageVal');
 const autoRotEl=$('autoRot'),shadowTog=$('shadowTog'),stageSel=$('stageSel');
 const ninjaRateEl=$('ninjaRate'),ninjaRateVal=$('ninjaRateVal');
+const loopEl=$('loopMode');
 const remainEl=$('remain'),aliveListEl=$('aliveList'),fallenListEl=$('fallenList'),logEl=$('log');
 const overlay=$('overlay'),winName=$('winName'),winFull=$('winFull'),winKo=$('winKo'),winAtk=$('winAtk');
 const flashEl=$('flash');
@@ -1907,9 +1918,16 @@ function onFinish(){
     if(!winner.isNinja){ winner.victory=['lookAround','jump','skyThrust'][Math.floor(Math.random()*3)]; winner.victoryStart=performance.now()+1000; }}  // 撃破から約1秒後にポーズ（忍者はドラゴンで帰る）
   else{winName.textContent='引き分け';winFull.textContent='';winKo.textContent='0';winAtk.textContent='0';}
   setTimeout(()=>overlay.classList.add('show'),reduceMotion?0:600);
+  loopAt = loopMode ? performance.now()+5000 : 0;   // 繰り返し：5秒後に次の試合
+}
+function startLoopMatch(){
+  loopForceStage=true;   // 試合場だけ毎回変える
+  reset(true);           // 同じ設定で自動開始
+  loopForceStage=false;
 }
 
 function reset(autostart){
+  loopAt=0;
   pickStage();
   dragonSt.active=false; dragonSt.carry=null; dragonSt.mode='fly'; dragon.group.visible=false; dragonSt.next=rand(8,16);
   for(const b of blockStars){ scene.remove(b.sprite); b.sprite.material.dispose(); } blockStars.length=0;
@@ -1933,6 +1951,7 @@ function loop(now){
   try{
     resizeIfNeeded();
     let rdt=(now-last)/1000; last=now; if(rdt>0.05)rdt=0.05;
+    if(loopMode && finished && loopAt && now>=loopAt){ startLoopMatch(); }   // 終了5秒後に自動再戦
     let dtA=0;
     if(running&&!finished){
       const sdt=rdt*speed; dtA=sdt;
@@ -1978,6 +1997,7 @@ shadowTog.addEventListener('change',e=>{
   scene.traverse(o=>{if(o.isMesh&&o.material){o.material.needsUpdate=true;}});
 });
 stageSel.addEventListener('change',e=>{ stageMode=e.target.value; pickStage(); });
+loopEl.addEventListener('change',e=>{ loopMode=e.target.checked; if(!loopMode) loopAt=0; else if(finished) loopAt=performance.now()+5000; });
 
 /* 強さ設定モーダル */
 function buildGrid(){
