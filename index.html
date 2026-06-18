@@ -151,6 +151,10 @@
       <div class="row"><label for="damage">ダメージ量</label><span class="val" id="damageVal">1.0×</span></div>
       <input type="range" id="damage" min="0.3" max="3" step="0.1" value="1">
     </div>
+    <div class="slider">
+      <div class="row"><label for="ninjaRate">🥷 忍者出現率</label><span class="val" id="ninjaRateVal">20%</span></div>
+      <input type="range" id="ninjaRate" min="0" max="100" step="5" value="20">
+    </div>
     <label class="toggle"><input type="checkbox" id="autoRot" checked>自動回転</label>
     <label class="toggle"><input type="checkbox" id="shadowTog" checked>影</label>
     <div class="slider" style="min-width:150px">
@@ -164,6 +168,8 @@
         <option value="desert">🏜️ 晴れの砂漠</option>
         <option value="river">💧 浅瀬の川</option>
         <option value="storm">⛈️ 雷雨</option>
+        <option value="canyon">🌄 夕暮れのレッドキャニオン</option>
+        <option value="runway">🛫 飛行機の滑走路</option>
       </select>
     </div>
     <button class="btn" id="btnConfig">⚙ 駅別の強さ設定</button>
@@ -270,7 +276,7 @@ const ENERGY_RATE=0.13, SPECIAL_MULT=3.4, SPECIAL_REACH=3.4, SPECIAL_KNOCK=9;
 const SPEAR_DUR=0.78, SPEAR_IMPACT=0.30;                 // 槍：突き（突き切りで判定）
 const AXE_DUR=0.85, AXE_WIND=0.50, AXE_IMPACT=0.20;       // 斧：従来通り
 const SWORD_DUR=0.65, SWORD_WIND=0.30, SWORD_IMPACT=0.12; // 剣：振り下ろしを速く
-const BLOCK_CHANCE=0.30, BLOCK_KNOCK=2.2;                 // 盾ブロック：確率でダメージ0＋小さく相互ノックバック
+const BLOCK_CHANCE=0.30, BLOCK_KNOCK=3.6;                 // 盾ブロック：確率でダメージ0＋後ろへノックバック
 const FLEE_HP=0.30, FLEE_POWER=1.6, FLEE_NEAR=16, FLEE_ACCEL=1.35;
 const FLEE_RUN_DIST=10, FLEE_REST=1.8;   // 約10ブロック逃げる→約その分だけ動けず息切れ
 const AURA_BONUS=3.0;                     // 剣・斧の必殺リーチ延長（オーラ）
@@ -363,6 +369,26 @@ function waterTexture(){
   for(let i=0;i<40;i++){g.fillStyle='rgba(20,70,100,0.22)';g.fillRect((Math.random()*64)|0,(Math.random()*64)|0,3,1);}
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(22,22);return t;
 }
+function canyonTexture(){
+  const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){const n=Math.random();g.fillStyle=n<0.5?'#b5532e':n<0.82?'#a8492a':'#c46038';g.fillRect(x,y,1,1);}
+  for(let y=0;y<32;y+=5){g.fillStyle=Math.random()<0.5?'#8f3d22':'#9c4527';g.fillRect(0,y,32,1);}   // 地層
+  for(let i=0;i<18;i++){g.fillStyle='#7e3520';g.fillRect((Math.random()*32)|0,(Math.random()*32)|0,2,1);}
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(46,46);return t;
+}
+function runwayTexture(){
+  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+  g.fillStyle='#3b3f45';g.fillRect(0,0,64,64);                       // アスファルト
+  for(let i=0;i<150;i++){g.fillStyle=Math.random()<0.5?'#33373c':'#43474e';g.fillRect((Math.random()*64)|0,(Math.random()*64)|0,2,2);}
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(34,34);return t;
+}
+function runwayStripTexture(){
+  const c=document.createElement('canvas');c.width=256;c.height=32;const g=c.getContext('2d');
+  g.fillStyle='#2f3338';g.fillRect(0,0,256,32);
+  g.fillStyle='#c9ced4';g.fillRect(0,2,256,2);g.fillRect(0,28,256,2);             // 縁の白線
+  for(let x=8;x<256;x+=26){g.fillStyle='#e9edf2';g.fillRect(x,15,16,2);}          // 破線センターライン
+  const t=new THREE.CanvasTexture(c);t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;return t;
+}
 function faceTexture(){
   const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');
   g.fillStyle='#c8a06a';g.fillRect(0,0,16,16);
@@ -443,9 +469,17 @@ const FIREKNIGHT_TEX=pxTex(g=>{                  // ファイアナイトの兜�
   g.fillStyle='#ff7a1a';g.fillRect(3,9,3,1);g.fillRect(10,9,3,1);
   g.fillStyle='#15100e';g.fillRect(7,7,2,5);     // 縦スリット
 });
+const STAR_TEX=(function(){                       // 盾ブロックの星
+  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+  g.translate(32,32);g.fillStyle='#fff3b0';g.strokeStyle='#ffcf3a';g.lineWidth=3;
+  g.beginPath();
+  for(let i=0;i<10;i++){const r=(i%2===0)?29:12;const a=-Math.PI/2+i*Math.PI/5;const x=Math.cos(a)*r,y=Math.sin(a)*r;i===0?g.moveTo(x,y):g.lineTo(x,y);}
+  g.closePath();g.fill();g.stroke();
+  return new THREE.CanvasTexture(c);
+})();
 
 /* 地面（舞台で差し替え） */
-const GROUND_TEX={grass:grassTexture(),snow:snowTexture(),sand:sandTexture(),riverbed:riverbedTexture()};
+const GROUND_TEX={grass:grassTexture(),snow:snowTexture(),sand:sandTexture(),riverbed:riverbedTexture(),canyon:canyonTexture(),runway:runwayTexture()};
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(260,260),
   new THREE.MeshLambertMaterial({map:GROUND_TEX.grass}));
 ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
@@ -518,6 +552,69 @@ let rainMat=null;
   for(let i=0;i<rN;i++){const m=new THREE.Mesh(rainGeo,rainMat);m.position.set(rand(-44,44),rand(0,44),rand(-44,44));m.rotation.z=0.12;m.userData={vy:rand(26,38)};rainGroup.add(m);rainArr.push(m);}
 })();
 
+// 夕暮れのレッドキャニオン：周囲に赤い岩山（メサ／ビュート）
+const canyonGroup=new THREE.Group(); canyonGroup.visible=false; scene.add(canyonGroup);
+(function buildCanyon(){
+  const rock=new THREE.MeshLambertMaterial({color:0xa54e2c}), cap=new THREE.MeshLambertMaterial({color:0x86391f});
+  for(let i=0;i<10;i++){
+    const a=(i/10)*Math.PI*2 + rand(-0.2,0.2), r=rand(46,74);
+    const w=rand(8,18), h=rand(10,26), d=rand(8,18);
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),rock); m.position.set(Math.cos(a)*r, h/2-1, Math.sin(a)*r); m.castShadow=true; canyonGroup.add(m);
+    const c=new THREE.Mesh(new THREE.BoxGeometry(w*0.7,h*0.18,d*0.7),cap); c.position.set(Math.cos(a)*r, h-1, Math.sin(a)*r); canyonGroup.add(c);
+  }
+})();
+
+// 飛行機の滑走路：滑走路ストリップ＋管制塔＋格納庫、常に離着陸する機体
+const RUNZ=38;
+const runwayGroup=new THREE.Group(); runwayGroup.visible=false; scene.add(runwayGroup);
+(function buildRunway(){
+  const strip=new THREE.Mesh(new THREE.PlaneGeometry(190,12),new THREE.MeshLambertMaterial({map:runwayStripTexture()}));
+  strip.rotation.x=-Math.PI/2; strip.position.set(0,0.04,RUNZ); strip.receiveShadow=true; runwayGroup.add(strip);
+  const towerMat=new THREE.MeshLambertMaterial({color:0xcfd4da}), glass=new THREE.MeshLambertMaterial({color:0x4a6b86}), roof=new THREE.MeshLambertMaterial({color:0xb23b2b});
+  const t1=new THREE.Mesh(new THREE.BoxGeometry(3,16,3),towerMat); t1.position.set(-34,8,RUNZ+14); t1.castShadow=true; runwayGroup.add(t1);
+  const t2=new THREE.Mesh(new THREE.BoxGeometry(6,4,6),glass); t2.position.set(-34,17,RUNZ+14); runwayGroup.add(t2);
+  const hangar=new THREE.Mesh(new THREE.BoxGeometry(22,11,16),towerMat); hangar.position.set(30,5.5,RUNZ+16); hangar.castShadow=true; runwayGroup.add(hangar);
+  const hroof=new THREE.Mesh(new THREE.BoxGeometry(23,2,17),roof); hroof.position.set(30,11.5,RUNZ+16); runwayGroup.add(hroof);
+})();
+function buildPlane(){
+  const g=new THREE.Group();
+  const white=new THREE.MeshLambertMaterial({color:0xeef2f6}), blue=new THREE.MeshLambertMaterial({color:0x3a7bd5}), dark=new THREE.MeshLambertMaterial({color:0x2a2f36});
+  const fus=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.8,12),white); fus.castShadow=true; g.add(fus);     // 胴体（長手＝+Z＝前方）
+  const nose=new THREE.Mesh(new THREE.BoxGeometry(1.4,1.4,1.4),white); nose.position.set(0,0,6.4); g.add(nose);
+  const tailcone=new THREE.Mesh(new THREE.BoxGeometry(1.2,1.2,1.6),white); tailcone.position.set(0,0,-6.2); g.add(tailcone);
+  const wing=new THREE.Mesh(new THREE.BoxGeometry(15,0.4,3.2),white); wing.castShadow=true; g.add(wing);
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(1.82,0.5,12),blue); stripe.position.set(0,0.2,0); g.add(stripe);
+  const fin=new THREE.Mesh(new THREE.BoxGeometry(0.4,2.6,2.2),blue); fin.position.set(0,1.6,-5.4); fin.castShadow=true; g.add(fin);
+  const hstab=new THREE.Mesh(new THREE.BoxGeometry(5.5,0.35,1.6),white); hstab.position.set(0,0.4,-5.4); g.add(hstab);
+  const e1=new THREE.Mesh(new THREE.BoxGeometry(1.0,1.0,2.2),dark); e1.position.set(4.2,-0.7,0.5); g.add(e1);
+  const e2=e1.clone(); e2.position.x=-4.2; g.add(e2);
+  return g;
+}
+const planeGroup=new THREE.Group(); planeGroup.visible=false; scene.add(planeGroup);
+const planes=[];
+(function buildPlanes(){
+  for(let i=0;i<3;i++){ const p=buildPlane(); planeGroup.add(p); planes.push({mesh:p,mode:i%2?'land':'takeoff',t:0,delay:i*3.2}); }
+})();
+function updatePlanes(dt){
+  if(currentStage!=='runway') return;
+  const SPAN=98;
+  for(const P of planes){
+    if(P.delay>0){ P.delay-=dt; P.mesh.visible=false; continue; }
+    P.mesh.visible=true; P.t+=dt; const dur=11, k=Math.min(1,P.t/dur);
+    if(P.mode==='takeoff'){
+      const x=-SPAN+k*2*SPAN, lift=Math.max(0,(k-0.4)/0.6);
+      P.mesh.position.set(x,1.2+lift*lift*30,RUNZ);
+      P.mesh.rotation.set(lift>0?-0.32:0, Math.PI/2, 0);          // +X方向・機首上げ
+    } else {
+      const x=SPAN-k*2*SPAN, t0=0.5;
+      let y,p; if(k<t0){const a=1-k/t0;y=1.2+a*a*30;p=0.18;}else{y=1.2;p=0;}
+      P.mesh.position.set(x,y,RUNZ);
+      P.mesh.rotation.set(p,-Math.PI/2,0);                         // -X方向へ降りて滑走
+    }
+    if(k>=1){ P.mode=Math.random()<0.5?'land':'takeoff'; P.t=0; P.delay=rand(1.5,4); }
+  }
+}
+
 const STAGES={
   day:   {sky:0x9fd3ee,fog:[75,185],hemiSky:0xcfeaff,hemiGround:0x4a6b3a,hemiInt:0.95,sunCol:0xfff3df,sunInt:0.95,sunPos:[38,66,28],ground:'grass',cloudCol:0xffffff,cloudEmis:0x444444,clouds:true,weather:'none',moon:false,stars:false,water:false},
   night: {sky:0x0c1430,fog:[55,150],hemiSky:0x33406b,hemiGround:0x182617,hemiInt:0.55,sunCol:0x9fb4e8,sunInt:0.5, sunPos:[-54,60,-32],ground:'grass',cloudCol:0x3a4258,cloudEmis:0x141a28,clouds:true,weather:'none',moon:true, stars:true, water:false},
@@ -526,8 +623,10 @@ const STAGES={
   desert:{sky:0xe6cf95,fog:[85,215],hemiSky:0xfbe7b0,hemiGround:0xbb9150,hemiInt:1.05,sunCol:0xffe7b0,sunInt:1.15,sunPos:[40,70,20], ground:'sand', clouds:false,weather:'none',moon:false,stars:false,water:false},
   river: {sky:0x9fd3ee,fog:[70,185],hemiSky:0xcfeaff,hemiGround:0x5a7a72,hemiInt:0.98,sunCol:0xfff3df,sunInt:0.95,sunPos:[34,64,28],ground:'riverbed',cloudCol:0xffffff,cloudEmis:0x444444,clouds:true,weather:'none',moon:false,stars:false,water:true},
   storm: {sky:0x363e4a,fog:[40,135],hemiSky:0x4b5563,hemiGround:0x2a3a2c,hemiInt:0.55,sunCol:0x9aa6b4,sunInt:0.30,sunPos:[18,58,28],ground:'grass',cloudCol:0x454d59,cloudEmis:0x161b24,clouds:true,weather:'rain',moon:false,stars:false,water:false},
+  canyon:{sky:0xc66a38,fog:[55,165],hemiSky:0xf0a060,hemiGround:0x6b3320,hemiInt:0.85,sunCol:0xff9a4d,sunInt:1.05,sunPos:[62,20,16],ground:'canyon',cloudCol:0xe8975a,cloudEmis:0x3a1e10,clouds:true,weather:'none',moon:false,stars:false,water:false},
+  runway:{sky:0x9fc6e6,fog:[80,215],hemiSky:0xd6e8f6,hemiGround:0x8a8f96,hemiInt:1.0, sunCol:0xfff4e0,sunInt:1.0, sunPos:[36,64,28],ground:'runway',cloudCol:0xffffff,cloudEmis:0x555555,clouds:true,weather:'none',moon:false,stars:false,water:false},
 };
-const STAGE_IDS=['day','night','snow','rain','desert','river','storm'];
+const STAGE_IDS=['day','night','snow','rain','desert','river','storm','canyon','runway'];
 let stageMode='random', currentStage='day', weather='none';
 
 function applyStage(id){
@@ -540,6 +639,7 @@ function applyStage(id){
   for(const c of clouds) c.visible=!!s.clouds;
   if(s.clouds){ cloudMat.color.setHex(s.cloudCol); cloudMat.emissive.setHex(s.cloudEmis); }
   moon.visible=!!s.moon; stars.visible=!!s.stars; water.visible=!!s.water;
+  canyonGroup.visible=(id==='canyon'); runwayGroup.visible=(id==='runway'); planeGroup.visible=(id==='runway');
   weather=s.weather; snowGroup.visible=(weather==='snow'); rainGroup.visible=(weather==='rain');
   if(rainMat) rainMat.opacity=(id==='storm')?0.82:0.6;
 }
@@ -567,6 +667,8 @@ const GEO={
   blast:new THREE.SphereGeometry(1,12,8),         // 爆発の衝撃波
   cyl:new THREE.CylinderGeometry(1,1,1,14),        // 火柱・キノコの茎
   flame:new THREE.ConeGeometry(0.26,0.9,6),        // ファイアナイトの炎
+  ninjaEye:new THREE.BoxGeometry(0.16,0.12,0.1),   // 忍者の目
+  ninjaBand:new THREE.BoxGeometry(1.08,0.2,1.08),  // 忍者のはちまき
 };
 
 /* 武器ジオメトリ（共有・破棄しない） */
@@ -576,14 +678,14 @@ const WGEO={
   bladeMid:new THREE.BoxGeometry(0.18,0.95,0.07),
   bladeTip:new THREE.BoxGeometry(0.18,0.34,0.07),
   axeHandle:new THREE.BoxGeometry(0.16,1.6,0.16),
-  axeBit:new THREE.BoxGeometry(0.52,0.72,0.12),
-  axePoll:new THREE.BoxGeometry(0.22,0.42,0.14),
+  axeBit:new THREE.BoxGeometry(0.14,0.72,0.58),    // 刃：薄い面を横向きにして地面に垂直
+  axePoll:new THREE.BoxGeometry(0.18,0.34,0.30),   // 峰（刃の背）
   spearShaft:new THREE.BoxGeometry(0.13,2.7,0.13),
   spearTip:new THREE.BoxGeometry(0.2,0.42,0.2),
   shieldFace:new THREE.BoxGeometry(0.95,1.18,0.16),
   shieldBoss:new THREE.BoxGeometry(0.3,0.3,0.12),
   swordAura:new THREE.BoxGeometry(0.5,2.7,0.14),
-  axeAura:new THREE.BoxGeometry(1.15,1.15,0.34),
+  axeAura:new THREE.BoxGeometry(0.5,1.0,0.95),
 };
 const C_STEEL=0xcdd6e0, C_WOOD=0x6b4a2b, C_DARK=0x2b3038;
 const C_STEEL_COL=new THREE.Color(C_STEEL);
@@ -608,9 +710,9 @@ function buildSword(){
 function buildAxe(){
   const g=new THREE.Group(); const steel=mkMat(C_STEEL),wood=mkMat(C_WOOD),dark=mkMat(C_DARK);
   g.add(meshOf(WGEO.axeHandle,wood,0,0.5,0));
-  g.add(meshOf(WGEO.axeBit,steel,0.30,1.05,0));
-  g.add(meshOf(WGEO.axePoll,dark,-0.16,1.05,0));
-  const a=auraOf(WGEO.axeAura,0.28,1.05,0); g.add(a.mesh);
+  g.add(meshOf(WGEO.axeBit,steel,0.08,1.05,0.06));   // 刃を柄の前方・やや下に
+  g.add(meshOf(WGEO.axePoll,dark,0,0.82,0));          // 峰は刃の手前
+  const a=auraOf(WGEO.axeAura,0.08,1.15,0.05); g.add(a.mesh);
   return {group:g,mats:[steel,wood,dark,a.mat],bladeMats:[steel],aura:a.mesh,auraMat:a.mat};
 }
 function buildSpear(){
@@ -683,6 +785,14 @@ function buildChar(st){
       mBody=M(0x3a2f2b); mArm=M(0x322723); mLeg=M(0x281f1c);
       const h=M(0x3f332e); mHeadSide=mHeadTop=mHeadBack=h;
       mFace=Mtex(FIREKNIGHT_TEX); mFront=mBody;
+      break; }
+    case 'ninja':{           // 乱入ボス・赤い忍者（黒覆面＋赤い装束）
+      mBody=M(0xc0291f); mArm=M(0xa52017); mLeg=M(0x1b1b21); mFront=mBody;   // 胴体前面も装束色（透明防止）
+      const h=M(0x161620); mHeadSide=mHeadTop=mHeadBack=h;     // 黒い覆面
+      mFace=M(0x161620);
+      extras.push({geo:GEO.ninjaEye,mat:M(0xffe9a6),parent:'head',x:0.2,y:0.06,z:0.5});   // 光る目
+      extras.push({geo:GEO.ninjaEye,mat:M(0xffe9a6),parent:'head',x:-0.2,y:0.06,z:0.5});
+      extras.push({geo:GEO.ninjaBand,mat:M(0xd6322a),parent:'head',x:0,y:0.33,z:0.02});   // 赤いはちまき
       break; }
     default:{ // mob 一般人
       mBody=M(col.getHex()); mArm=mBody; mLeg=M(0x394a63);
@@ -789,6 +899,7 @@ function disposeChar(st){
 let stations=[], placements=[], logs=[], particles=[];
 let running=false, finished=false, started=false;
 let speed=1, dmgMul=1, winner=null, camShake=0;
+let ninjaChance=0.20;   // 赤い忍者の出現率（初期20%）
 
 function spawnVisualsClear(){ stations.forEach(disposeChar); particles.forEach(p=>{scene.remove(p);p.material.dispose();}); particles=[]; blasts.forEach(b=>{scene.remove(b.grp); b.mats.forEach(m=>m.dispose());}); blasts=[]; clearFloaters3d(); }
 
@@ -867,13 +978,19 @@ function spark(x,z){
   }
 }
 function blockFx(x,z){
-  // 盾ブロック：発光しない鋼色の小さな飛沫だけ
-  if(reduceMotion||particles.length>200) return;
-  for(let i=0;i<7;i++){
-    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:0xc2c9d2}));
-    m.position.set(x+rand(-.3,.3),rand(2,3),z+rand(-.3,.3)); m.scale.setScalar(rand(0.35,0.65));
-    const a=Math.random()*Math.PI*2,sp=rand(2,5);
-    m.userData={vx:Math.cos(a)*sp,vy:rand(2,5),vz:Math.sin(a)*sp,life:rand(.25,.45),spin:rand(-5,5)};
+  // 盾ブロック：星のエフェクト＋火花（はっきり見える）
+  if(reduceMotion) return;
+  const y=2.6;
+  if(blockStars.length<24) for(let i=0;i<2;i++){
+    const mat=new THREE.SpriteMaterial({map:STAR_TEX,transparent:true,opacity:1,depthWrite:false,blending:THREE.AdditiveBlending});
+    const sp=new THREE.Sprite(mat); sp.position.set(x+rand(-.3,.3),y+rand(-.2,.4),z+rand(-.3,.3)); sp.scale.setScalar(0.6);
+    scene.add(sp); blockStars.push({sprite:sp,life:0.42,max:0.42,rot:rand(-3,3)});
+  }
+  if(particles.length<220) for(let i=0;i<8;i++){
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshBasicMaterial({color:i<4?0xffffff:0xffe066,transparent:true,opacity:0.95,depthWrite:false,blending:THREE.AdditiveBlending}));
+    m.position.set(x+rand(-.2,.2),y+rand(-.3,.3),z+rand(-.2,.2)); m.scale.setScalar(rand(0.25,0.5));
+    const a=Math.random()*Math.PI*2,s=rand(3,7);
+    m.userData={vx:Math.cos(a)*s,vy:rand(2,6),vz:Math.sin(a)*s,life:rand(.25,.45),spin:rand(-8,8)};
     scene.add(m); particles.push(m);
   }
 }
@@ -944,25 +1061,60 @@ function bez(p0,p1,p2,p3,t){
   return {x:a*p0.x+b*p1.x+c*p2.x+d*p3.x, y:a*p0.y+b*p1.y+c*p2.y+d*p3.y, z:a*p0.z+b*p1.z+c*p2.z+d*p3.z};
 }
 const dragon=buildDragon(); dragon.group.visible=false; scene.add(dragon.group);
-const dragonSt={active:false,t:0,next:rand(8,16),dur:8,flap:0,lastHeading:0,p0:null,p1:null,p2:null,p3:null};
-function startDragon(){
+const dragonSt={active:false,t:0,next:rand(8,16),dur:8,flap:0,lastHeading:0,p0:null,p1:null,p2:null,p3:null,mode:'fly',exitT:0,hover:null,enter:null,exitHeading:0};
+function startDragon(opts){
+  opts=opts||{};
+  dragonSt.mode='fly';
   const a0=Math.random()*Math.PI*2, D=ARENA_R+34;
   const px=Math.cos(a0), pz=Math.sin(a0);
   const perpx=Math.cos(a0+Math.PI/2), perpz=Math.sin(a0+Math.PI/2);
-  const side=Math.random()<0.5?1:-1, bow=rand(36,60), side2=Math.random()<0.35?-side:side;  // たまにS字
-  const yA=rand(22,28), yB=rand(22,28), yLow=rand(12,17);
+  const side=Math.random()<0.5?1:-1, bow=opts.center?rand(6,14):rand(36,60), side2=opts.center?side:(Math.random()<0.35?-side:side);  // たまにS字／忍者搬送は中央通過
+  const yA=rand(22,28), yB=rand(22,28), yLow=opts.center?rand(12,15):rand(12,17);
   const p0={x:px*D,y:yA,z:pz*D}, p3={x:-px*D,y:yB,z:-pz*D};
   const p1={x:px*D*0.34+perpx*bow*side, y:yLow, z:pz*D*0.34+perpz*bow*side};
   const p2={x:-px*D*0.32+perpx*bow*side2, y:yLow, z:-pz*D*0.32+perpz*bow*side2};
-  const speed=rand(13,18); dragonSt.dur=(2*D)/speed;
+  const speed=opts.center?rand(11,14):rand(13,18); dragonSt.dur=(2*D)/speed;
   Object.assign(dragonSt,{active:true,t:0,flap:0,lastHeading:a0,p0,p1,p2,p3});
+  dragon.group.position.set(p0.x,p0.y,p0.z);
   dragon.group.visible=true;
+}
+// 忍者を迎えに来る：降下 → 空中で停止（ホバリング） → 忍者を乗せて飛び去る
+function startDragonExit(){
+  const a0=Math.random()*Math.PI*2, R=ARENA_R, ex=ninja?ninja.x:0, ez=ninja?ninja.z:0;
+  dragonSt.enter={x:Math.cos(a0)*(R+30),y:24,z:Math.sin(a0)*(R+30)};
+  dragonSt.hover={x:clamp(ex,-(R-6),R-6),y:7.5,z:clamp(ez,-(R-6),R-6)};
+  dragonSt.exitHeading=Math.atan2(dragonSt.hover.x-dragonSt.enter.x, dragonSt.hover.z-dragonSt.enter.z);
+  dragonSt.exitT=0; dragonSt.mode='exit'; dragonSt.active=true; dragonSt.flap=0; dragonSt.lastHeading=dragonSt.exitHeading;
+  dragon.group.position.set(dragonSt.enter.x,dragonSt.enter.y,dragonSt.enter.z);
+  dragon.group.rotation.set(0,dragonSt.exitHeading,0);
+  dragon.group.visible=true;
+}
+function updateDragonExit(dt){
+  const T=dragonSt; T.exitT+=dt; const H=T.hover,E=T.enter,hd=T.exitHeading; let x,y,z;
+  if(T.exitT<2.2){                                            // 降下して停止位置へ
+    let k=Math.min(1,T.exitT/2.2); k=k*k*(3-2*k);
+    x=E.x+(H.x-E.x)*k; y=E.y+(H.y-E.y)*k; z=E.z+(H.z-E.z)*k;
+  } else if(T.exitT<4.0){                                     // 空中で停止（ホバリング）
+    x=H.x; y=H.y+Math.sin((T.exitT-2.2)*1.8)*0.45; z=H.z;
+  } else {                                                    // 忍者を乗せて飛び去る
+    const t=T.exitT-4.0, k=Math.min(1,t/3.2), kk=k*k;
+    x=H.x+Math.sin(hd)*kk*92; z=H.z+Math.cos(hd)*kk*92; y=H.y+kk*22;
+    if(t>=3.2){ T.active=false; T.mode='fly'; dragon.group.visible=false; return; }
+  }
+  dragon.group.position.set(x,y,z);
+  dragon.group.rotation.set(T.exitT>=4.0?-0.18:0, hd, 0);
+  const fast=(T.exitT>=2.2&&T.exitT<4.0);                     // 停止中は速く羽ばたく
+  T.flap+=dt*(fast?3.6:2.2); const fl=Math.sin(T.flap)*(fast?0.72:0.55)+0.08;
+  dragon.lw.rotation.z=fl; dragon.rw.rotation.z=-fl;
+  for(let i=0;i<dragon.tailSegs.length;i++) dragon.tailSegs[i].rotation.y=Math.sin(T.flap*1.25 - i*0.6)*0.16;
+  dragon.headG.rotation.x=Math.sin(T.flap*0.7)*0.06;
 }
 function updateDragon(dt){
   const T=dragonSt;
+  if(T.mode==='exit'){ updateDragonExit(dt); return; }
   if(!T.active){ if(running){ T.next-=dt; if(T.next<=0){ T.next=rand(16,30); startDragon(); } } return; }
   T.t+=dt; const u=T.t/T.dur;
-  if(u>=1){ T.active=false; dragon.group.visible=false; return; }
+  if(u>=1){ T.active=false; T.carry=null; dragon.group.visible=false; return; }
   const p=bez(T.p0,T.p1,T.p2,T.p3,u), q=bez(T.p0,T.p1,T.p2,T.p3,Math.min(1,u+0.012));
   const undy=Math.sin(u*Math.PI*3)*1.6;                       // ゆるやかな上下のうねり
   dragon.group.position.set(p.x,p.y+undy,p.z);
@@ -976,9 +1128,130 @@ function updateDragon(dt){
   for(let i=0;i<dragon.tailSegs.length;i++) dragon.tailSegs[i].rotation.y=Math.sin(T.flap*1.25 - i*0.6)*0.18;  // 尾がしなる
   dragon.headG.rotation.x=Math.sin(T.flap*0.7)*0.07;
 }
+/* ===== 赤い忍者（エンダードラゴンから乱入するボス） ===== */
+let ninja=null;
+const ninjaState={phase:'none',t:0,delay:0,dropFrom:null,dropX:0,dropZ:0,attachFrom:null};
+function makeNinja(){
+  return {
+    id:9999,name:'忍者',short:'忍者',hue:0,
+    atk:200,hp:300,maxHp:300,rad:BASE_RAD,
+    x:0,z:0,vx:0,vz:0,cd:0,flash:0,punch:0,ko:0,alive:true,yaw:0,walk:0,
+    tgx:0,tgz:0,hasT:false,skin:'ninja',exploded:false,
+    weapon:'sword',wtag:'剣',atkMul:WEAPONS.sword.atkMul,cdMul:WEAPONS.sword.cdMul,reach:WEAPONS.sword.reach,
+    shield:false,defMul:1/3,spd:3,                       // 速さ・体力・攻撃・耐久すべて3倍級
+    energy:0,specialT:0,specialHit:false,specialMax:0,impactT:0,windT:0,fleeing:false,
+    fleeState:'none',fleeDist:0,fleeTimer:0,
+    hold:false,duelPhase:'spacing',duelTimer:0,duelDir:1,sweatAcc:0,
+    isNinja:true,jumpT:rand(0.6,1.4),jumpProg:0,jumping:false
+  };
+}
+function landFx(x,z){
+  if(reduceMotion||particles.length>240) return;
+  for(let i=0;i<18;i++){
+    const m=new THREE.Mesh(GEO.particle,new THREE.MeshLambertMaterial({color:0xb9b3a6}));
+    m.position.set(x+rand(-.5,.5),rand(.1,.6),z+rand(-.5,.5)); m.scale.setScalar(rand(0.3,0.7));
+    const a=Math.random()*Math.PI*2,sp=rand(3,8);
+    m.userData={vx:Math.cos(a)*sp,vy:rand(1,4),vz:Math.sin(a)*sp,life:rand(.3,.6),spin:rand(-6,6)};
+    scene.add(m); particles.push(m);
+  }
+}
+function dragonMount(){
+  const off=new THREE.Vector3(0,1.7,-0.2).multiplyScalar(1.3);
+  off.applyEuler(dragon.group.rotation);
+  return {x:dragon.group.position.x+off.x, y:dragon.group.position.y+off.y, z:dragon.group.position.z+off.z};
+}
+function rideOnDragon(s){
+  const p=dragonMount();
+  s.refs.root.position.set(p.x,p.y,p.z);
+  s.refs.root.rotation.set(0,dragon.group.rotation.y,0);
+}
+function updateNinja(dt){
+  const NS=ninjaState;
+  if(NS.phase==='none'||NS.phase==='gone') return;
+  // 搬入中に万一試合が終わっていたら中止
+  if(finished && (NS.phase==='incoming'||NS.phase==='dropping'||NS.phase==='queued')){
+    if(ninja&&ninja.refs) disposeChar(ninja); ninja=null; NS.phase='gone'; return;
+  }
+  if(NS.phase==='queued'){
+    if(!running) return;
+    NS.delay-=dt;
+    if(NS.delay<=0 && !dragonSt.active){
+      ninja=makeNinja(); buildChar(ninja);
+      startDragon({center:true}); dragonSt.carry='in';
+      rideOnDragon(ninja);
+      NS.phase='incoming';
+    }
+    return;
+  }
+  if(NS.phase==='incoming'){
+    rideOnDragon(ninja);
+    if(dragonSt.t/dragonSt.dur>=0.5){                    // 闘技場上空で飛び降りる
+      const p=dragonMount();
+      NS.dropFrom={x:p.x,y:p.y,z:p.z}; NS.t=0;
+      NS.dropX=clamp(p.x,-(ARENA_R-3),ARENA_R-3); NS.dropZ=clamp(p.z,-(ARENA_R-3),ARENA_R-3);
+      NS.phase='dropping';
+    }
+    return;
+  }
+  if(NS.phase==='dropping'){
+    NS.t+=dt; const k=Math.min(1,NS.t/0.75);
+    const x=NS.dropFrom.x+(NS.dropX-NS.dropFrom.x)*k, z=NS.dropFrom.z+(NS.dropZ-NS.dropFrom.z)*k;
+    const y=NS.dropFrom.y*(1-k*k);                       // 加速しながら落下
+    ninja.refs.root.position.set(x,y,z);
+    ninja.refs.root.rotation.set(0,Math.atan2((NS.dropX-x)||0.001,(NS.dropZ-z)||0.001),0);
+    ninja.refs.body.rotation.x=-k*Math.PI*2;             // 前転気味
+    if(k>=1){
+      ninja.refs.body.rotation.x=0;
+      ninja.x=NS.dropX; ninja.z=NS.dropZ; ninja.vx=ninja.vz=0; ninja.yaw=ninja.refs.root.rotation.y;
+      landFx(NS.dropX,NS.dropZ);
+      stations.push(ninja);                              // 戦闘に参加
+      NS.phase='fighting';
+    }
+    return;
+  }
+  if(NS.phase==='fighting'){
+    if(finished && winner && winner.isNinja){ NS.phase='leaveWait'; NS.t=0; if(ninja.refs){ ninja.refs.hud.visible=false; ninja.refs.root.position.y=0; } }
+    return;
+  }
+  if(NS.phase==='leaveWait'){
+    NS.t+=dt;
+    if(NS.t>=1.0 && !dragonSt.active){ startDragonExit(); NS.attachFrom=null; NS.phase='rideOut'; }
+    return;
+  }
+  if(NS.phase==='rideOut'){
+    if(!NS.attachFrom && ninja.refs) NS.attachFrom={x:ninja.x,y:0,z:ninja.z};
+    const et=dragonSt.exitT||0, m=dragonMount();
+    if(et<2.0){
+      // ドラゴン降下中：忍者は地上で身構える
+      if(ninja.refs){ ninja.refs.root.position.set(NS.attachFrom.x,0,NS.attachFrom.z); ninja.refs.root.rotation.set(0,Math.atan2(m.x-NS.attachFrom.x,m.z-NS.attachFrom.z),0); }
+    } else if(et<3.9){
+      // 颯爽と飛び乗る：地上→背中へ大きく弧を描いてジャンプ＋前方宙返り
+      const k=clamp((et-2.0)/1.7,0,1);
+      const ex=NS.attachFrom.x+(m.x-NS.attachFrom.x)*k, ez=NS.attachFrom.z+(m.z-NS.attachFrom.z)*k;
+      const ey=NS.attachFrom.y+(m.y-NS.attachFrom.y)*k+Math.sin(k*Math.PI)*3.4;
+      ninja.refs.root.position.set(ex,ey,ez);
+      ninja.refs.root.rotation.set(0,dragon.group.rotation.y,0);
+      ninja.refs.body.rotation.x=-k*Math.PI*2;
+    } else {
+      // 騎乗してドラゴンと飛び去る
+      ninja.refs.body.rotation.x=0;
+      rideOnDragon(ninja);
+    }
+    if(!dragonSt.active){ if(ninja.refs) disposeChar(ninja); NS.phase='gone'; }   // ドラゴンと共に去った
+    return;
+  }
+}
 let blasts=[];
 /* ===== 雷雨：稲光・落雷 ===== */
 const bolts=[]; let skyFlash=0;
+const blockStars=[];
+function updateBlockStars(dt){
+  for(let i=blockStars.length-1;i>=0;i--){
+    const b=blockStars[i]; b.life-=dt; const k=Math.max(0,b.life/b.max);
+    b.sprite.material.opacity=k; b.sprite.scale.setScalar(0.6+(1-k)*1.7); b.sprite.material.rotation+=b.rot*dt;
+    if(b.life<=0){ scene.remove(b.sprite); b.sprite.material.dispose(); blockStars.splice(i,1); }
+  }
+}
 let stormFlashT=rand(1,3), stormStrikeT=1.2;
 function lightningFlash(a){ skyFlash=Math.max(skyFlash,a); }
 function makeBolt(x,z,yTop,yBot,jag,col){
@@ -1230,7 +1503,7 @@ function creeperExplode(s){
 /* ===== 物理ステップ ===== */
 function step(dt){
   const A=stations;
-  const duel = A.length===2;     // 一騎打ち
+  const duel = A.length===2 && !A.some(x=>x.isNinja);     // 一騎打ち（忍者乱入時は無効）
   for(const s of A){
     if(!s.alive) continue;
     s.hold=false;
@@ -1245,7 +1518,7 @@ function step(dt){
     let fleeCond=false;
     if(near && s.specialT<=0){
       const hpFrac=s.hp/s.maxHp;
-      if(hpFrac<FLEE_HP && near.atk > s.atk*FLEE_POWER && Math.sqrt(nd)<FLEE_NEAR) fleeCond=true;
+      if(hpFrac<FLEE_HP && near.atk > s.atk*FLEE_POWER && Math.sqrt(nd)<FLEE_NEAR && !s.isNinja) fleeCond=true;
     }
     if(!fleeCond && s.fleeState!=='none'){ s.fleeState='none'; }   // 危機を脱したら通常へ
     s.fleeing=fleeCond;
@@ -1336,8 +1609,23 @@ function lerpAngle(a,b,t){let d=((b-a+Math.PI)%(Math.PI*2))-Math.PI;return a+d*t
 function visualSync(dtA){
   for(const s of stations){
     const r=s.refs; if(!r) continue;
+    if(s.isNinja && (ninjaState.phase==='leaveWait'||ninjaState.phase==='rideOut')) continue; // 退場演出はupdateNinjaが制御
     r.root.position.set(s.x,0,s.z);
     const sc=s.rad/BASE_RAD; r.body.scale.setScalar(sc);
+    if(s.isNinja && ninjaState.phase==='fighting'){     // 移動中は大ジャンプ、斬りつけ時は小ジャンプ
+      s.jumpT-=dtA;
+      if(!s.jumping && s.jumpT<=0){ s.jumping=true; s.jumpProg=0; }
+      let jy=0;
+      if(s.jumping){
+        s.jumpProg+=dtA; const k=s.jumpProg/0.55;
+        if(k>=1){ s.jumping=false; s.jumpT=rand(0.7,1.7); }
+        else jy=Math.sin(k*Math.PI)*3.2;               // 約3ブロックの移動ジャンプ
+      }
+      let ay=0;
+      if(s.punch>0){ const p=1-s.punch/PUNCH_T; ay=Math.sin(p*Math.PI)*1.4; }   // 斬りつけの小ジャンプ
+      else if(s.specialT>0){ ay=1.0; }
+      r.root.position.y=Math.max(jy,ay);
+    }
     const posing = s.victory && performance.now()>=s.victoryStart;
     if(posing){
       // 勝利ポーズ（lookAround / jump / skyThrust）
@@ -1495,6 +1783,32 @@ canvas.addEventListener('pointerup',ptUp); canvas.addEventListener('pointercance
 canvas.addEventListener('wheel',e=>{e.preventDefault();radius=clamp(radius*(1+e.deltaY*0.001),24,110);},{passive:false});
 
 function updateCamera(dt){
+  // 忍者の退場演出：勝った忍者→去っていくドラゴンを追う
+  if(finished && winner && winner.isNinja && ninja && ninja.refs && pointers.size===0){
+    const rp=ninja.refs.root.position;
+    if(dragonSt.mode==='exit'){
+      // 飛び去る忍者を、後ろの低い位置から斜め上に見上げて見送る
+      const hd=dragonSt.exitHeading||0, H=dragonSt.hover||{x:0,z:0};
+      const tx=dragon.group.position.x, ty=dragon.group.position.y, tz=dragon.group.position.z;
+      camTarget.x+=(tx-camTarget.x)*Math.min(1,dt*3);
+      camTarget.y+=(ty-camTarget.y)*Math.min(1,dt*3);
+      camTarget.z+=(tz-camTarget.z)*Math.min(1,dt*3);
+      const back=22;                                   // 進行方向の真後ろ・低めに固定して見送る
+      camera.position.set(H.x-Math.sin(hd)*back, 6.5, H.z-Math.cos(hd)*back);
+      camera.lookAt(camTarget.x,camTarget.y,camTarget.z);
+    } else {
+      // 退場待ち：忍者を斜め上から
+      camTarget.x+=(rp.x-camTarget.x)*Math.min(1,dt*3);
+      camTarget.y+=(4-camTarget.y)*Math.min(1,dt*3);
+      camTarget.z+=(rp.z-camTarget.z)*Math.min(1,dt*3);
+      duelRadius+=(20-duelRadius)*Math.min(1,dt*2);
+      theta+=dt*0.1;
+      const ph=1.0, sp=Math.sin(ph);
+      camera.position.set(camTarget.x+duelRadius*sp*Math.sin(theta), Math.max(3,camTarget.y+duelRadius*Math.cos(ph)+5), camTarget.z+duelRadius*sp*Math.cos(theta));
+      camera.lookAt(camTarget.x,camTarget.y,camTarget.z);
+    }
+    return;
+  }
   // 勝利演出：勝者を下から見上げるヒーローショット
   if(finished && winner && winner.refs && performance.now()>=(winner.victoryStart||0) && pointers.size===0){
     camTarget.x+=(winner.x-camTarget.x)*Math.min(1,dt*3);
@@ -1543,6 +1857,7 @@ const $=id=>document.getElementById(id);
 const btnStart=$('btnStart'),btnReset=$('btnReset'),btnConfig=$('btnConfig');
 const speedEl=$('speed'),speedVal=$('speedVal'),dmgEl=$('damage'),dmgVal=$('damageVal');
 const autoRotEl=$('autoRot'),shadowTog=$('shadowTog'),stageSel=$('stageSel');
+const ninjaRateEl=$('ninjaRate'),ninjaRateVal=$('ninjaRateVal');
 const remainEl=$('remain'),aliveListEl=$('aliveList'),fallenListEl=$('fallenList'),logEl=$('log');
 const overlay=$('overlay'),winName=$('winName'),winFull=$('winFull'),winKo=$('winKo'),winAtk=$('winAtk');
 const flashEl=$('flash');
@@ -1556,7 +1871,7 @@ function refresh(force){
   const sorted=[...stations].sort((a,b)=>(b.hp/b.maxHp)-(a.hp/a.maxHp)||b.atk-a.atk);
   aliveListEl.innerHTML=sorted.map(s=>{
     const pct=clamp(s.hp/s.maxHp,0,1);
-    const tag=`${s.skin==='fireknight'?'🔥':''}${s.wtag||''}${s.shield?'盾':''}${s.fleeState==='run'?' 💨':s.fleeState==='rest'?' 😵':(s.energy>=1?' ⚡':'')}`;
+    const tag=`${s.isNinja?'🥷':''}${s.skin==='fireknight'?'🔥':''}${s.wtag||''}${s.shield?'盾':''}${s.fleeState==='run'?' 💨':s.fleeState==='rest'?' 😵':(s.energy>=1?' ⚡':'')}`;
     return `<div class="frow"><span class="swatch" style="background:hsl(${s.hue},70%,55%)"></span>
       <span class="fname">${s.name}</span>
       <span class="hpbar"><span class="hpfill" style="width:${(pct*100).toFixed(0)}%;background:${hpVar(pct)}"></span></span>
@@ -1589,15 +1904,18 @@ function onFinish(){
   if(winner){winName.textContent=winner.name;
     winFull.textContent=`${winner.wtag||''}${winner.shield?'＋盾':''}`;
     winKo.textContent=winner.ko;winAtk.textContent=Math.round(winner.atk);
-    winner.victory=['lookAround','jump','skyThrust'][Math.floor(Math.random()*3)];
-    winner.victoryStart=performance.now()+1000;}   // 撃破から約1秒後にポーズ開始
+    if(!winner.isNinja){ winner.victory=['lookAround','jump','skyThrust'][Math.floor(Math.random()*3)]; winner.victoryStart=performance.now()+1000; }}  // 撃破から約1秒後にポーズ（忍者はドラゴンで帰る）
   else{winName.textContent='引き分け';winFull.textContent='';winKo.textContent='0';winAtk.textContent='0';}
   setTimeout(()=>overlay.classList.add('show'),reduceMotion?0:600);
 }
 
 function reset(autostart){
   pickStage();
-  dragonSt.active=false; dragon.group.visible=false; dragonSt.next=rand(8,16);
+  dragonSt.active=false; dragonSt.carry=null; dragonSt.mode='fly'; dragon.group.visible=false; dragonSt.next=rand(8,16);
+  for(const b of blockStars){ scene.remove(b.sprite); b.sprite.material.dispose(); } blockStars.length=0;
+  if(ninja&&ninja.refs) disposeChar(ninja); ninja=null;
+  ninjaState.phase=(Math.random()<ninjaChance)?'queued':'none';   // 出現率はスライダーで調整
+  ninjaState.delay=rand(2.5,5); ninjaState.t=0; ninjaState.dropFrom=null; ninjaState.attachFrom=null;
   for(const b of bolts){ scene.remove(b.mesh); b.mesh.material.dispose(); } bolts.length=0;
   skyFlash=0; if(flashEl) flashEl.style.opacity='0'; stormFlashT=rand(1,3); stormStrikeT=1.2;
   spawn();
@@ -1628,8 +1946,11 @@ function loop(now){
     updateBlasts(rdt);
     updateWeather(rdt);
     updateDragon(rdt);
+    updateNinja(rdt);
     updateStorm(rdt);
     updateBolts(rdt);
+    updateBlockStars(rdt);
+    updatePlanes(rdt);
     updateFloaters(rdt);
     updateCamera(rdt);
     renderer.render(scene,camera);
@@ -1650,6 +1971,7 @@ btnReset.addEventListener('click',()=>reset(false));
 btnAgain.addEventListener('click',()=>reset(true));
 speedEl.addEventListener('input',e=>{speed=parseFloat(e.target.value);speedVal.textContent=speed.toFixed(2).replace(/0$/,'')+'×';});
 dmgEl.addEventListener('input',e=>{dmgMul=parseFloat(e.target.value);dmgVal.textContent=dmgMul.toFixed(1)+'×';});
+ninjaRateEl.addEventListener('input',e=>{ninjaChance=parseInt(e.target.value,10)/100;ninjaRateVal.textContent=e.target.value+'%';});
 autoRotEl.addEventListener('change',e=>autoRot=e.target.checked);
 shadowTog.addEventListener('change',e=>{
   renderer.shadowMap.enabled=e.target.checked; sun.castShadow=e.target.checked;
