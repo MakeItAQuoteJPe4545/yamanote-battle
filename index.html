@@ -78,6 +78,11 @@
   .champTitle .lbl{font-size:clamp(16px,3.2vw,30px);color:var(--yamanote)}
   .champTitle .champName{font-size:clamp(28px,6.6vw,56px)}
   @keyframes champPop{0%{opacity:0;transform:translateX(-50%) translateY(-12px) scale(.82)}100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}
+  .replayBadge{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:none;pointer-events:none;z-index:4;
+    font-weight:800;font-size:clamp(13px,2.6vw,18px);letter-spacing:.08em;color:#fff;padding:6px 14px;border-radius:20px;
+    background:rgba(196,40,30,.82);border:1px solid rgba(255,255,255,.35);box-shadow:0 2px 14px rgba(0,0,0,.5)}
+  .replayBadge.show{display:block;animation:fade .3s ease}
+  .replayBadge .dot{color:#ff5b4d}
   .winInfo{position:absolute;right:12px;bottom:12px;pointer-events:auto;text-align:right;
     background:rgba(10,15,22,.72);border:1px solid rgba(159,209,58,.32);border-radius:12px;padding:10px 12px;backdrop-filter:blur(3px)}
   .winInfo .wiName{font-size:12px;color:var(--mute);margin-bottom:3px}
@@ -182,6 +187,7 @@
         <div class="loading" id="loading">3Dワールドを読み込み中…</div>
         <div class="hint">ドラッグ＝視点回転／ホイール・ピンチ＝ズーム</div>
         <div class="flash" id="flash"></div>
+        <div class="replayBadge" id="replayBadge"></div>
         <div class="overlay" id="overlay">
           <div class="champTitle">
             <span class="crown">🏆</span>
@@ -630,6 +636,10 @@ const STAGES={
 const STAGE_IDS=['day','night','snow','rain','desert','river','storm','canyon','runway'];
 let stageMode='random', currentStage='day', weather='none';
 let loopMode=false, loopForceStage=false, loopAt=0;   // 繰り返し実行モード
+// フィニッシュ・リプレイ（直近1秒を3アングルで再生）
+let replayFrames=[], replayClock=0, replayLastCap=-1; const REPLAY_SECS=1;
+const replaySeen={}; let ghosts=[];
+const replayState={phase:'none',pass:0,t:0};
 
 function applyStage(id){
   const s=STAGES[id]||STAGES.day; currentStage=id;
@@ -1220,7 +1230,7 @@ function updateNinja(dt){
     return;
   }
   if(NS.phase==='fighting'){
-    if(finished && winner && winner.isNinja){ NS.phase='leaveWait'; NS.t=0; if(ninja.refs){ ninja.refs.hud.visible=false; ninja.refs.root.position.y=0; } }
+    if(finished && winner && winner.isNinja && replayState.phase!=='play'){ NS.phase='leaveWait'; NS.t=0; if(ninja.refs){ ninja.refs.hud.visible=false; ninja.refs.root.position.y=0; } }
     return;
   }
   if(NS.phase==='leaveWait'){
@@ -1674,7 +1684,12 @@ function visualSync(dtA){
       const dx=s.tgx-s.x, dz=s.tgz-s.z;
       if(dx*dx+dz*dz>0.0004){
         const want=Math.atan2(dx,dz);
-        s.yaw=lerpAngle(s.yaw,want,Math.min(1,dtA*16+0.12));
+        if(s.isNinja){
+          if(s.punch>0 || s.specialT>0) s.yaw=want;                       // 斬る瞬間は相手に正対
+          else s.yaw=lerpAngle(s.yaw,want,Math.min(1,dtA*26+0.3));        // 高速でも素早く正対
+        } else {
+          s.yaw=lerpAngle(s.yaw,want,Math.min(1,dtA*16+0.12));
+        }
       }
     }
     r.body.rotation.y=s.yaw;
@@ -1793,6 +1808,24 @@ canvas.addEventListener('pointerup',ptUp); canvas.addEventListener('pointercance
 canvas.addEventListener('wheel',e=>{e.preventDefault();radius=clamp(radius*(1+e.deltaY*0.001),24,110);},{passive:false});
 
 function updateCamera(dt){
+  // フィニッシュ・リプレイ：勝者ゴーストを3アングルで追う
+  if(replayState.phase==='play'){
+    let fx=camTarget.x, fy=4, fz=camTarget.z;
+    const wg=ghosts.find(g=>winner&&g.id===winner.id);
+    if(wg&&wg.st.refs&&wg.st.refs.root.visible){ const rp=wg.st.refs.root.position; fx=rp.x; fy=rp.y+2.4; fz=rp.z; }
+    camTarget.x+=(fx-camTarget.x)*Math.min(1,dt*6);
+    camTarget.y+=(fy-camTarget.y)*Math.min(1,dt*6);
+    camTarget.z+=(fz-camTarget.z)*Math.min(1,dt*6);
+    const pass=replayState.pass, pr=replayState.t;
+    let R,ph,th;
+    if(pass===0){ R=32; ph=0.70; th=0.5+pr*0.16; }                 // ①高い俯瞰でゆっくり旋回
+    else if(pass===1){ R=15; ph=1.24; th=2.5-pr*0.10; }            // ②低い接写でドラマチックに
+    else { R=27-Math.min(11,pr*3.2); ph=0.96; th=4.2+pr*0.08; }    // ③横からじわっと寄る
+    const sp=Math.sin(ph);
+    camera.position.set(camTarget.x+R*sp*Math.sin(th), Math.max(2.2,camTarget.y+R*Math.cos(ph)), camTarget.z+R*sp*Math.cos(th));
+    camera.lookAt(camTarget.x,camTarget.y,camTarget.z);
+    return;
+  }
   // 忍者の退場演出：勝った忍者→去っていくドラゴンを追う
   if(finished && winner && winner.isNinja && ninja && ninja.refs && pointers.size===0){
     const rp=ninja.refs.root.position;
@@ -1869,6 +1902,7 @@ const speedEl=$('speed'),speedVal=$('speedVal'),dmgEl=$('damage'),dmgVal=$('dama
 const autoRotEl=$('autoRot'),shadowTog=$('shadowTog'),stageSel=$('stageSel');
 const ninjaRateEl=$('ninjaRate'),ninjaRateVal=$('ninjaRateVal');
 const loopEl=$('loopMode');
+const replayBadgeEl=$('replayBadge');
 const remainEl=$('remain'),aliveListEl=$('aliveList'),fallenListEl=$('fallenList'),logEl=$('log');
 const overlay=$('overlay'),winName=$('winName'),winFull=$('winFull'),winKo=$('winKo'),winAtk=$('winAtk');
 const flashEl=$('flash');
@@ -1909,16 +1943,106 @@ function refresh(force){
   }
 }
 
-function onFinish(){
-  btnStart.textContent='▶ 開始';
-  refresh(true);
+function captureReplayPose(s){
+  const r=s.refs;
+  return {id:s.id, x:r.root.position.x, y:r.root.position.y, z:r.root.position.z,
+    bx:r.body.rotation.x, by:r.body.rotation.y, hx:(r.head?r.head.rotation.x:0),
+    laX:r.la.rotation.x, laZ:r.la.rotation.z, raX:r.ra.rotation.x, raZ:r.ra.rotation.z,
+    llX:r.ll.rotation.x, rlX:r.rl.rotation.x, sc:r.body.scale.x, wz:(r.weaponGroup?r.weaponGroup.position.z:0.06)};
+}
+function recordReplay(dt){
+  replayClock+=dt;
+  if(replayClock-replayLastCap < 1/30) return;     // 約30fpsで記録
+  replayLastCap=replayClock;
+  const list=[];
+  for(const s of stations){ if(!s.refs) continue; replaySeen[s.id]=s; list.push(captureReplayPose(s)); }
+  replayFrames.push({t:replayClock,list});
+  const cut=replayClock-REPLAY_SECS;
+  while(replayFrames.length && replayFrames[0].t<cut) replayFrames.shift();
+}
+function replayBadge(){
+  if(!replayBadgeEl) return;
+  replayBadgeEl.innerHTML=`<span class="dot">●</span> リプレイ ${replayState.pass+1} / 3`;
+  replayBadgeEl.classList.add('show');
+}
+function startReplay(){
+  replayState.phase='play'; replayState.pass=0; replayState.t=0;
+  // 締めの瞬間（敗者が消える）を入れる最終フレーム
+  const fl=[]; for(const s of stations){ if(s.refs){ replaySeen[s.id]=s; fl.push(captureReplayPose(s)); } }
+  replayFrames.push({t:replayClock+0.05,list:fl});
+  if(winner&&winner.refs) winner.refs.root.visible=false;        // ライブの勝者は隠す
+  const ids=new Set(); for(const fr of replayFrames) for(const e of fr.list) ids.add(e.id);
+  ghosts=[];
+  ids.forEach(id=>{ const src=replaySeen[id]; if(!src) return; const g=Object.assign({},src); g.refs=null; g.victory=null; buildChar(g); if(g.refs){ g.refs.hud.visible=false; g.refs.root.visible=false; } ghosts.push({id:src.id,st:g,wasVis:true,lx:0,lz:0,hex:g.colorHex}); });
+  replayBadge();
+}
+function applyReplayFrame(time){
+  let a=replayFrames[0], b=replayFrames[replayFrames.length-1];
+  for(let i=0;i<replayFrames.length-1;i++){ if(replayFrames[i].t<=time && replayFrames[i+1].t>=time){ a=replayFrames[i]; b=replayFrames[i+1]; break; } }
+  const f=(b.t>a.t)?(time-a.t)/(b.t-a.t):0;
+  const ma={},mb={}; for(const e of a.list)ma[e.id]=e; for(const e of b.list)mb[e.id]=e;
+  for(const G of ghosts){
+    const r=G.st.refs; if(!r) continue;
+    const pa=ma[G.id], pb=mb[G.id];
+    const setPose=(p)=>{ r.body.scale.setScalar(p.sc); r.body.rotation.set(p.bx,p.by,0);
+      if(r.head) r.head.rotation.x=p.hx; r.la.rotation.set(p.laX,0,p.laZ); r.ra.rotation.set(p.raX,0,p.raZ);
+      r.ll.rotation.x=p.llX; r.rl.rotation.x=p.rlX; if(r.weaponGroup) r.weaponGroup.position.z=p.wz; };
+    if(pa && pb){                                  // 両端に存在＝補間して表示
+      const L=(k)=> pa[k]+(pb[k]-pa[k])*f;
+      r.root.position.set(L('x'),L('y'),L('z')); G.lx=pa.x; G.lz=pa.z;
+      r.body.scale.setScalar(L('sc')); r.body.rotation.set(L('bx'),lerpAngle(pa.by,pb.by,f),0);
+      if(r.head) r.head.rotation.x=L('hx'); r.la.rotation.set(L('laX'),0,L('laZ')); r.ra.rotation.set(L('raX'),0,L('raZ'));
+      r.ll.rotation.x=L('llX'); r.rl.rotation.x=L('rlX'); if(r.weaponGroup) r.weaponGroup.position.z=L('wz');
+      r.root.visible=true; G.wasVis=true;
+    } else if(pa && !pb){                           // この区間の終端で撃破される
+      r.root.position.set(pa.x,pa.y,pa.z); setPose(pa); G.lx=pa.x; G.lz=pa.z;
+      if(f>=0.85){ if(G.wasVis){ poof(pa.x,pa.z,G.hex); G.wasVis=false; } r.root.visible=false; }
+      else { r.root.visible=true; G.wasVis=true; }
+    } else {                                        // 両端に居ない＝退場済み
+      if(G.wasVis){ poof(G.lx,G.lz,G.hex); G.wasVis=false; }
+      r.root.visible=false;
+    }
+  }
+}
+function updateReplay(rdt){
+  if(replayState.phase!=='play') return;
+  if(replayFrames.length<2){ endReplay(); return; }
+  const t0=replayFrames[0].t, t1=replayFrames[replayFrames.length-1].t, span=Math.max(0.2,t1-t0);
+  const HOLD=0.55;                                  // 決着の瞬間を見せて少し止める
+  replayState.t+=rdt;
+  if(replayState.t>=span){
+    applyReplayFrame(t1);                           // 最終フレーム（敗者消滅＝ポーズ）を必ず適用
+    if(replayState.t>=span+HOLD){
+      replayState.pass++; replayState.t=0;
+      for(const G of ghosts) G.wasVis=true;         // 次パスで再度「撃破」を見せる
+      if(replayState.pass>=3){ endReplay(); return; }
+      replayBadge();
+    }
+    return;
+  }
+  applyReplayFrame(t0+replayState.t);
+}
+function endReplay(){
+  replayState.phase='done';
+  for(const G of ghosts){ if(G.st.refs) disposeChar(G.st); } ghosts=[];
+  if(replayBadgeEl) replayBadgeEl.classList.remove('show');
+  if(winner&&winner.refs) winner.refs.root.visible=true;
+  showWinnerResult();
+}
+function showWinnerResult(){
   if(winner){winName.textContent=winner.name;
     winFull.textContent=`${winner.wtag||''}${winner.shield?'＋盾':''}`;
     winKo.textContent=winner.ko;winAtk.textContent=Math.round(winner.atk);
-    if(!winner.isNinja){ winner.victory=['lookAround','jump','skyThrust'][Math.floor(Math.random()*3)]; winner.victoryStart=performance.now()+1000; }}  // 撃破から約1秒後にポーズ（忍者はドラゴンで帰る）
+    if(!winner.isNinja){ winner.victory=['lookAround','jump','skyThrust'][Math.floor(Math.random()*3)]; winner.victoryStart=performance.now()+1000; }}
   else{winName.textContent='引き分け';winFull.textContent='';winKo.textContent='0';winAtk.textContent='0';}
-  setTimeout(()=>overlay.classList.add('show'),reduceMotion?0:600);
-  loopAt = loopMode ? performance.now()+5000 : 0;   // 繰り返し：5秒後に次の試合
+  setTimeout(()=>overlay.classList.add('show'),reduceMotion?0:400);
+  loopAt = loopMode ? performance.now()+5000 : 0;   // 繰り返し：結果表示の5秒後に次の試合
+}
+function onFinish(){
+  btnStart.textContent='▶ 開始';
+  refresh(true);
+  if(winner && replayFrames.length>10 && !reduceMotion) startReplay();   // フィニッシュをリプレイ
+  else showWinnerResult();
 }
 function startLoopMatch(){
   loopForceStage=true;   // 試合場だけ毎回変える
@@ -1928,6 +2052,11 @@ function startLoopMatch(){
 
 function reset(autostart){
   loopAt=0;
+  // リプレイ状態を初期化
+  for(const G of ghosts){ if(G.st&&G.st.refs) disposeChar(G.st); } ghosts=[];
+  replayFrames=[]; replayClock=0; replayLastCap=-1; replayState.phase='none'; replayState.pass=0; replayState.t=0;
+  for(const k in replaySeen) delete replaySeen[k];
+  if(replayBadgeEl) replayBadgeEl.classList.remove('show');
   pickStage();
   dragonSt.active=false; dragonSt.carry=null; dragonSt.mode='fly'; dragon.group.visible=false; dragonSt.next=rand(8,16);
   for(const b of blockStars){ scene.remove(b.sprite); b.sprite.material.dispose(); } blockStars.length=0;
@@ -1961,6 +2090,8 @@ function loop(now){
     }
     for(const c of clouds){c.position.x+=c.userData.spd*rdt; if(c.position.x>100)c.position.x=-100;}
     visualSync(dtA);
+    if(running && !finished && replayState.phase==='none') recordReplay(dtA);   // 直近1秒を記録
+    updateReplay(rdt);                                                          // リプレイ再生（再生中のみ動作）
     updateParticles(rdt);
     updateBlasts(rdt);
     updateWeather(rdt);
